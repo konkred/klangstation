@@ -1,0 +1,156 @@
+#!/usr/bin/python3 -I
+"""Von systemd (ks-update.socket) als root gestartet: Klangstation aus der Oberflaeche aktualisieren.
+
+Erlaubt ist ausschliesslich: den neuesten Stand von GitHub (Zweig main, fester HTTPS-Pfad) laden und dessen
+install.sh mit den Optionen der letzten Installation ausfuehren. Das Update laeuft als eigener transienter
+Dienst (ks-update-run), damit es den Neustart von Klangstation durch den Installer uebersteht.
+Den Socket erreicht nur die Gruppe klangstation.
+Anfrage: eine JSON-Zeile auf stdin ({"action": "start"}), Antwort: eine JSON-Zeile auf stdout.
+Fortschritt: /run/ks-update/status.json und /run/ks-update/log (fuer alle lesbar, gehoert root).
+
+Aufruf mit --run: das eigentliche Update (startet nur systemd-run).
+Aufruf mit --run --source <Ordner> (nur von Hand als root, zum Testen): statt GitHub diesen Quellordner nehmen.
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+PREFIX = "/opt/klangstation"
+STATE_DIR = "/run/ks-update"
+STATUS = STATE_DIR + "/status.json"
+LOG = STATE_DIR + "/log"
+UNIT = "ks-update-run"
+URL = "https://codeload.github.com/konkred/klangstation/tar.gz/refs/heads/main"
+ARGS_FILE = "/etc/klangstation/install-args"
+ENV = {"PATH": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8",
+       "DEBIAN_FRONTEND": "noninteractive", "HOME": "/root"}
+ALLOWED_ARGS = {"--no-airplay", "--no-spotify", "--no-upnp", "--no-bluetooth", "--no-wifi", "--spotify-from-source",
+                "--tv-headless"}
+
+
+def answer(ok, error="", **extra):
+    sys.stdout.write(json.dumps(dict(ok=ok, error=error, **extra)) + "\n")
+    sys.stdout.flush()
+    sys.exit(0)
+
+
+def write_status(**data):
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    tmp = STATUS + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    os.chmod(tmp, 0o644)
+    os.replace(tmp, STATUS)
+
+
+def running():
+    res = subprocess.run(["systemctl", "is-active", "--quiet", UNIT + ".service"], env=ENV)
+    return res.returncode == 0
+
+
+def install_args():
+    """Optionen der letzten Installation (schreibt install.sh); fehlt die Datei (aeltere Installation), ableiten."""
+    try:
+        with open(ARGS_FILE, encoding="utf-8") as fh:
+            return [a for a in fh.read().split() if a in ALLOWED_ARGS]
+    except OSError:
+        pass
+    args = []
+    if os.path.exists("/etc/systemd/system/klangstation-tv.service"):
+        args.append("--tv-headless")
+    for tool, opt in (("shairport-sync", "--no-airplay"), ("gmediarender", "--no-upnp"),
+                      ("bluealsa-aplay", "--no-bluetooth")):
+        if not shutil.which(tool, path=ENV["PATH"]):
+            args.append(opt)
+    if not shutil.which("librespot", path=ENV["PATH"]) and not os.path.exists(PREFIX + "/bin/librespot"):
+        args.append("--no-spotify")
+    return args
+
+
+def start():
+    if running():
+        answer(False, "Ein Update läuft bereits")
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    write_status(state="starting", started=time.time())
+    # transienter Dienst: eigene cgroup, ueberlebt den Neustart von Klangstation durch install.sh
+    subprocess.run(["systemctl", "reset-failed", UNIT + ".service"], env=ENV, capture_output=True)
+    res = subprocess.run(["systemd-run", "--unit=" + UNIT, "--collect", "--quiet",
+                          "--property=TimeoutStartSec=infinity", sys.executable, "-I", os.path.abspath(__file__),
+                          "--run"], env=ENV, capture_output=True, text=True)
+    if res.returncode != 0:
+        write_status(state="failed", finished=time.time(), error="Update ließ sich nicht starten")
+        answer(False, "Update ließ sich nicht starten: " + (res.stderr.strip().splitlines() or ["?"])[-1][:200])
+    answer(True)
+
+
+def run(source=None):
+    started = time.time()
+    write_status(state="running", started=started)
+    os.makedirs(STATE_DIR, mode=0o755, exist_ok=True)
+    work = tempfile.mkdtemp(prefix="ks-update-", dir="/var/tmp")
+    code = 1
+    error = ""
+    with open(LOG, "w", encoding="utf-8") as log:
+        os.chmod(LOG, 0o644)
+
+        def say(text):
+            log.write(text + "\n")
+            log.flush()
+
+        try:
+            if source:
+                src = os.path.realpath(source)
+                say(f"==> Quelle: {src}")
+            else:
+                say("==> Lade den neuesten Stand von GitHub ...")
+                tar = os.path.join(work, "src.tar.gz")
+                res = subprocess.run(["curl", "-fsSL", "--proto", "=https", "--retry", "3", "--max-time", "300",
+                                      "-o", tar, URL], env=ENV, stdout=log, stderr=log)
+                if res.returncode != 0:
+                    raise RuntimeError("Download fehlgeschlagen")
+                os.mkdir(os.path.join(work, "src"))
+                res = subprocess.run(["tar", "-xzf", tar, "-C", os.path.join(work, "src"), "--strip-components=1",
+                                      "--no-same-owner"], env=ENV, stdout=log, stderr=log)
+                if res.returncode != 0:
+                    raise RuntimeError("Archiv ließ sich nicht entpacken")
+                src = os.path.join(work, "src")
+            if not os.path.isfile(os.path.join(src, "install.sh")):
+                raise RuntimeError("install.sh fehlt im geladenen Stand")
+            args = install_args()
+            say("==> install.sh " + " ".join(args))
+            res = subprocess.run(["bash", os.path.join(src, "install.sh")] + args, cwd=src, env=ENV,
+                                 stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+            code = res.returncode
+            if code != 0:
+                error = f"install.sh beendet mit Code {code}"
+        except (OSError, RuntimeError) as exc:
+            error = str(exc)
+            say("Fehler: " + error)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+    write_status(state="done" if code == 0 and not error else "failed", started=started, finished=time.time(),
+                 code=code, error=error)
+
+
+def main():
+    if "--run" in sys.argv:
+        source = None
+        if "--source" in sys.argv:
+            source = sys.argv[sys.argv.index("--source") + 1]
+        run(source)
+        return
+    try:
+        req = json.loads(sys.stdin.readline() or "{}")
+    except ValueError:
+        answer(False, "Ungültige Anfrage")
+    if not isinstance(req, dict) or req.get("action") != "start":
+        answer(False, "Unbekannte Aktion")
+    start()
+
+
+if __name__ == "__main__":
+    main()

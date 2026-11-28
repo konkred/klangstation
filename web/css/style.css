@@ -472,6 +472,9 @@ input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; bord
 .auth-state { padding: 6px 8px; border-radius: 4px; background: #eef3fb; margin: 0 0 6px; }
 .auth-state.on { background: #e5f6ea; color: #14592a; }
 .auth-buttons { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.token-show { margin: 6px 0; }
+.token-value { display: block; padding: 6px 8px; margin: 4px 0 6px; border-radius: 4px; background: #fff8dc; border: 1px solid #e0cf8a; color: #222; font-size: 12px; word-break: break-all; user-select: all; }
+.update-log { max-height: 180px; overflow: auto; margin: 8px 0 0; padding: 6px 8px; border-radius: 4px; background: #10141c; color: #cfe3ff; font-size: 11px; white-space: pre-wrap; word-break: break-word; }
 code { background: #eef3fb; padding: 1px 4px; border-radius: 3px; font-size: 11px; }
 
 /* ---------------------------------------------------------- Dialoge */

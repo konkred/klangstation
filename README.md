@@ -43,11 +43,11 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 | Erscheinungsbild | sieben zur Wahl, von Media Player der 2000er bis Windows XP (siehe [Erscheinungsbild](#erscheinungsbild)) |
 | Netzwerk | Adapter anzeigen, DHCP oder feste Adresse (mit Rücknahme), WLAN auch per USB-Stick, SSH ein/aus, Port der Weboberfläche |
 | Info | Board, Prozessor, Speicher, Laufwerk, Akku und Betriebssystem; Neustart und Herunterfahren |
-| Zugangsschutz | optionales Passwort für die Optionen oder die ganze Oberfläche |
+| Zugangsschutz | optionales Passwort für die Optionen oder die ganze Oberfläche; API-Token für Home Assistant und Skripte |
 | Musik hochladen | Dateien oder ganze Ordner per Browser in den internen Speicher kopieren (`Lokal/Hochgeladen`), auch vom Handy |
 | Nachtmodus | Lautstärke im Zeitfenster oder rund um die Uhr begrenzen (nicht bei Spotify und AirPlay, der Wecker ist ausgenommen) |
 | Sichern | Einstellungen, Favoriten, Wecker, Freigaben und Wiedergabelisten als Datei herunterladen und wieder einspielen, ohne Passwörter |
-| Update-Hinweis | einmal am Tag Abfrage bei GitHub, ob es eine neue Version gibt; abschaltbar, installiert nichts von selbst |
+| Update | einmal am Tag Abfrage bei GitHub, ob es eine neue Version gibt (abschaltbar); installieren per Knopf in der Oberfläche, nie von selbst |
 
 ## Unterstützte Systeme
 
@@ -92,6 +92,8 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | **Rechner** | Pi 4 | Thin Client, Celeron J4125 | Dell Latitude, i5 |
 | Installation von null | ✓ | ✓ | ✓ |
 | Update | ✓ | ✓ | |
+| Update aus der Oberfläche | | ✓ | |
+| Sichern und Einspielen | | ✓ | |
 | Neustart | ✓ | ✓ | ✓ |
 | Herunterfahren aus der Oberfläche | | ✓ | |
 | „Läuft gerade“ | ✓ | ✓ | ✓ |
@@ -182,10 +184,12 @@ sudo ./install.sh --tv-headless --no-bluetooth
 ### Sichern und Aktualisieren
 
 Unter *Optionen › Info* lädst du eine Sicherung herunter und spielst sie wieder ein, etwa vor dem Neuaufsetzen. Passwörter,
-Spotify-Anmeldung, gekoppelte Geräte und die Musik selbst stehen nicht darin. Dort siehst du auch, ob es eine neue Version gibt.
+Spotify-Anmeldung, gekoppelte Geräte und die Musik selbst stehen nicht darin.
 
-
-Neue Version holen und den Installer mit denselben Optionen erneut aufrufen:
+Dort siehst du auch, ob es eine neue Version gibt. **„Jetzt aktualisieren“** lädt sie von GitHub und ruft den Installer mit
+denselben Optionen wie beim letzten Mal auf (gemerkt in `/etc/klangstation/install-args`). Laufende Musik wird dabei
+unterbrochen, die Oberfläche zeigt die Ausgabe des Installers und lädt sich danach neu. Das dauert meist ein bis drei Minuten.
+Den Knopf gibt es ab 0.2.26; ältere Installationen einmal von Hand aktualisieren. Von Hand geht es weiterhin so:
 
 ```bash
 git pull && sudo ./install.sh <dieselben Optionen wie beim ersten Mal>
@@ -219,8 +223,8 @@ sowie die Musik in `/media/klangstation/Lokal` bleiben erhalten.
   (`firmware-realtek`, `-mediatek`, `-atheros`, `-iwlwifi`). `librespot` kommt aus dem Raspotify-Archiv (amd64/arm64/armhf), sonst per Cargo.
 * Legt den Systembenutzer `klangstation` an (Gruppen `audio`, `cdrom`, `video`, `render`, `input`), installiert
   die Anwendung mit Python-venv nach `/opt/klangstation` und richtet den Dienst `klangstation` ein.
-* Richtet die udev-Regel für USB/SD-Medien, den Hilfsdienst `ks-netmount` (Freigaben, Speichern gerippter CDs)
-  und die Firewall (firewalld bzw. ufw) ein.
+* Richtet die udev-Regel für USB/SD-Medien, die Hilfsdienste `ks-netmount` (Freigaben, Speichern gerippter CDs),
+  `ks-netadmin` (Netzwerk) und `ks-update` (Update aus der Oberfläche) sowie die Firewall (firewalld bzw. ufw) ein.
 * Schaltet die distributionseigenen Dienste `mpd`, `shairport-sync`, `raspotify`, `gmediarender` und
   `bluealsa-aplay` ab. Klangstation startet eigene Instanzen, damit es das Audiogerät zwischen den Quellen
   umschalten kann.
@@ -401,6 +405,15 @@ Die Verbindung ist unverschlüsseltes HTTP, also nur für das Heimnetz gedacht. 
 sudo /opt/klangstation/system/ks-reset-password
 ```
 
+**API-Token:** Programme wie Home Assistant oder eigene Skripte können sich nicht per Passwort anmelden. Für sie erzeugst du
+unter *Optionen › Zugang* ein Token. Es wird genau einmal angezeigt; gespeichert ist nur sein Hash. Das Programm schickt es bei
+jeder Anfrage (auch beim WebSocket) mit und darf dann alles, was ein angemeldeter Browser darf. Ein neues Token ersetzt das alte.
+Ohne Passwort braucht es kein Token.
+
+```bash
+curl -H "Authorization: Bearer ks_…" http://klangstation.local:8080/api/state
+```
+
 ## Fehlersuche
 
 ```bash
@@ -502,6 +515,14 @@ NetworkManager-Profil (`/etc/NetworkManager/system-connections`, nur root), nie 
 IP-Änderung legt er einen Zeitgeber `ks-net-rollback.timer` an (2 Minuten), der die alte Einstellung
 wiederherstellt, falls die Oberfläche die neue nicht bestätigt.
 
+### Update und `ks-update`
+
+Auch das Update aus der Oberfläche erledigt ein root-Hilfsdienst (`ks-update.socket`, nur für die Gruppe `klangstation`).
+Er nimmt genau einen Auftrag an: den Stand des Zweigs `main` per HTTPS von GitHub laden und dessen `install.sh` mit den
+gemerkten Optionen ausführen. Adresse und Optionen kann die Oberfläche nicht vorgeben. Das Update läuft als eigener
+transienter Dienst `ks-update-run`, damit es den Neustart von Klangstation durch den Installer übersteht; Stand und Ausgabe
+liegen in `/run/ks-update/`.
+
 ### Webradio: warum Radio Browser
 
 * kostenlos, kein API-Key, keine Anmeldung, Open Data (Public Domain)
@@ -539,6 +560,8 @@ UPnP/DLNA-Renderer und einen Bluetooth-Empfänger mit, damit erreicht man prakti
 | POST | `/api/library/upload?path=` (Datei als Rohdaten) · `/api/library/upload/done` | Musik hochladen, danach einlesen |
 | GET/POST | `/api/backup` · `/api/backup/restore` | Sicherung herunterladen, einspielen |
 | POST | `/api/update/check` | jetzt nach einer neuen Version suchen |
+| POST/GET | `/api/update/start` · `/api/update/status` | Update installieren, Fortschritt |
+| POST | `/api/auth/token` `{delete}` | API-Token erzeugen (Antwort enthält es einmalig) bzw. löschen |
 | GET | `/api/library/albums` · `/api/library/browse?path=` · `/api/library/search?q=` | Bibliothek |
 | GET | `/api/art?uri=` · `/api/art?album=&artist=` | Cover |
 | GET | `/api/lyrics?artist=&title=&album=&duration=&uri=` | Liedtext (`synced` mit Zeitstempeln, `plain` oder `instrumental`), sonst 404 |

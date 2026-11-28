@@ -1,0 +1,10 @@
+[Unit]
+Description=Klangstation: Update starten
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/opt/klangstation/system/ks-update
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutSec=30

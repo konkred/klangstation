@@ -109,6 +109,9 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Kontext), Seite vorher mit geänderter Query (`?r=…`) neu laden.
 * Beobachtungsskripte mit `setsid nohup` starten und per PID beenden. `pgrep -f`/`pkill -f` treffen sonst die
   eigene SSH-Shell – stattdessen `ps -eo pid,comm,args | awk '$2=="python3"'`.
+* **Update-Helfer testen:** Jeder Auftrag `{"action": "start"}` an `/run/ks-update.sock` startet ein echtes Update von GitHub
+  (`main`) – vor dem Push ist das ein älterer Stand (am 28.11. so passiert, danach neu eingespielt). Ablauf mit lokalem Stand:
+  `systemd-run --unit=ks-update-run --collect /usr/bin/python3 -I /opt/klangstation/system/ks-update --run --source ~/klangstation`.
 * **`ss -K`** nur mit genauem Ziel (`dst <IP> dport = :<Port>`): `dst any` trennt auch die eigene SSH-Sitzung, gesetzte
   Sperrrouten bleiben dann stehen. Sperrrouten immer per `trap … EXIT` entfernen.
 * **AirPlay ohne Ton untersuchen:** Klangstation gibt die Ausgabe von shairport-sync nur auf Debug-Stufe aus → zweiten,
@@ -305,7 +308,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Pi** (zu Hause, erst mit dem Nutzer Pi OS Lite neu aufsetzen): Installation mit `--tv-headless`; Wecker mit CEC (Fernseher
   an?) und Ruhebildschirm am Fernseher; Equalizer an vc4hdmi (`default:CARD=…` als slave); Synology/SMB samt Ausfall und „Neu“ bei
   großer Bibliothek (Dauer von `sort -Last-Modified`); Obergrenze bei UPnP/Bluetooth; eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit
-  Kabel testen); Bluetooth mit iPhone (eingebaut); UPnP; Webradio-Netzausfall; Spotify/AirPlay nach dem Neuaufsetzen erneut.
+  Kabel testen); Bluetooth mit iPhone (eingebaut); UPnP; Webradio-Netzausfall; Spotify/AirPlay nach dem Neuaufsetzen erneut; Update-Knopf
+  und Sicherung (vor dem Neuaufsetzen: Sicherung vom alten Pi ziehen).
 * **Thin Client:** Equalizer mit 7.1 an echter Karte (USB-Karte CM106 des Nutzers). Bluetooth geht dort nicht (kein Adapter).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
   Klangstations eigene Quellen geben sich das Gerät gegenseitig frei; ohne Desktop kommt der Fall praktisch nicht vor.
@@ -472,6 +476,13 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * AirPlay mit iPhone (0.2.22, laut Nutzer und Protokoll): Ton, Titel, Gerätename `konnis-iPhone-16`, Pause/Weiter, Titelsprung;
   Spotify ↔ AirPlay hin und zurück; UPnP pausiert → AirPlay übernimmt (gmediarender neu gestartet). Cover meist über MusicBrainz:
   shairport-sync 4.3.7 liefert das iPhone-Bild abgeschnitten (immer 180224 Bytes, davon 44–63 % Daten, Rest Nullen).
+* „Läuft gerade“ (0.2.23–0.2.25, laut Nutzer am Monitor): Lautstärke-Einblendung, „Als Nächstes“ (Bibliothek/CD), Einblendung bei
+  Pause/Weiter und Titelsprung, oben rechts Verbindung (LAN; WLAN nur mit Beispieldaten geprüft) und Datum.
+* Betrieb (0.2.26, 28.11.): Sicherung herunterladen/einspielen (geänderte Werte kommen an, ungültige übergangen, kaputte Datei
+  abgelehnt, nichts Geheimes drin, danach Original zurück). API-Token: Logik und Middleware isoliert per TestClient (401/200/403),
+  Erzeugen/Löschen in der Oberfläche; am Gerät dafür kein Passwort gesetzt. Update-Knopf: mit lokaler Quelle 31 s, Seite lädt
+  danach neu; über GitHub (`main`, damals 0.2.25) 2 min, danach 0.2.26 wieder eingespielt; zweites Update während eines laufenden
+  abgelehnt, fremder Benutzer am Socket abgelehnt, unbekannte Aktion abgelehnt.
 
 ### Behobene Fehler
 

@@ -441,6 +441,18 @@ async def backup_restore(request):
     return ok(await core.restore_backup(await body(request)))
 
 
+async def update_start(request):
+    result = await extras.update_start()
+    if not result.get("ok"):
+        raise HTTPException(409, result.get("error") or "Update ließ sich nicht starten")
+    log.info("Update aus der Oberflaeche gestartet")
+    return ok(extras.update_status())
+
+
+async def update_status(request):
+    return ok(extras.update_status())
+
+
 async def update_check(request):
     result = await core.update_check.check()
     core.push()
@@ -507,6 +519,18 @@ async def auth_password(request):
     return _with_session(ok({"enabled": core.auth.enabled, "scope": core.auth.scope}))
 
 
+async def auth_token(request):
+    """API-Token erzeugen (ersetzt ein altes) oder loeschen. Das Token gibt es nur in dieser Antwort."""
+    data = await body(request)
+    if data.get("delete"):
+        core.auth.delete_token()
+        result = {"token": None}
+    else:
+        result = {"token": core.auth.new_token()}
+    core.broadcast({"type": "settings"})
+    return ok(result)
+
+
 def _foreign_origin(scope) -> bool:
     """Schickt eine fremde Webseite diese Anfrage? Ohne Passwort koennte sonst jede im Heimnetz geoeffnete Seite
     unbemerkt Einstellungen aendern (CSRF) oder den Zustand per WebSocket mitlesen. Ohne Origin (curl, Hooks) erlaubt."""
@@ -535,15 +559,17 @@ class AuthMiddleware:
                     await send({"type": "websocket.close", "code": 4403})
                 return
             return await JSONResponse({"ok": False, "error": "Fremde Herkunft"}, status_code=403)(scope, receive, send)
-        cookie = None
+        cookie = authorization = None
         for name, value in scope.get("headers", []):
+            if name == b"authorization":
+                authorization = value.decode("latin-1")
             if name == b"cookie":
                 jar = SimpleCookie()
                 jar.load(value.decode("latin-1"))
                 if COOKIE in jar:
                     cookie = jar[COOKIE].value
         client = (scope.get("client") or ("", 0))[0]
-        if core.auth.needs_login(scope["path"], scope.get("method", "GET"), client, cookie):
+        if core.auth.needs_login(scope["path"], scope.get("method", "GET"), client, cookie, authorization):
             if scope["type"] == "websocket":
                 # Erst annehmen, dann schliessen: vor dem Accept wird daraus ein HTTP 403 und der Browser
                 # sieht nur 1006 statt 4401 - die Seite wuesste dann nicht, dass sie sich anmelden muss
@@ -745,6 +771,8 @@ routes = [
     Route("/api/backup", backup_get),
     Route("/api/backup/restore", backup_restore, methods=["POST"]),
     Route("/api/update/check", update_check, methods=["POST"]),
+    Route("/api/update/start", update_start, methods=["POST"]),
+    Route("/api/update/status", update_status),
     Route("/api/services", services),
     Route("/api/bluetooth", bluetooth_get),
     Route("/api/bluetooth/{action}", bluetooth_action, methods=["POST"]),
@@ -754,6 +782,7 @@ routes = [
     Route("/api/auth/login", auth_login, methods=["POST"]),
     Route("/api/auth/logout", auth_logout, methods=["POST"]),
     Route("/api/auth/password", auth_password, methods=["POST"]),
+    Route("/api/auth/token", auth_token, methods=["POST"]),
     Route("/api/shares", shares_get),
     Route("/api/shares/{action}", shares_action, methods=["POST"]),
     Route("/api/playlists", playlists_get),

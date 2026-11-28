@@ -127,7 +127,7 @@ function connect() {
     // Einstellungen wurden woanders geändert; ein offenes Optionen-Formular bleibt unangetastet
     else if (msg.type === "settings") loadSettings(true).then(() => {
       if (currentView === "cd") renderCD();
-      if (currentView === "settings") { renderShares(); renderAuthState(); }
+      if (currentView === "settings") { renderShares(); renderAuthState(); renderToken(); }
     });
   };
   ws.onclose = async (ev) => {
@@ -1098,6 +1098,7 @@ function fillSettings(res) {
   renderBluetooth();
   renderShares();
   renderAuthState();
+  renderToken();
   renderCecStatus(res.cec || {});
 }
 
@@ -1558,13 +1559,91 @@ function renderUpdate() {
   const u = (S && S.update) || {};
   $("#nav-update").hidden = !u.available;
   const el = $("#update-state");
-  if (u.available) el.innerHTML = `<b>Version ${esc(u.latest)} ist verfügbar.</b> Installieren auf dem Gerät im Ordner von Klangstation: <code>git pull &amp;&amp; sudo ./install.sh</code> (mit denselben Optionen wie beim ersten Mal).`;
+  $("#update-run").hidden = !u.available || updatePoll !== null;
+  if (updatePoll !== null) return;  // waehrend des Updates steht dort der Fortschritt
+  if (u.available) el.innerHTML = `<b>Version ${esc(u.latest)} ist verfügbar.</b> „Jetzt aktualisieren“ lädt sie von GitHub und installiert sie mit denselben Optionen wie beim letzten Mal.`;
   else if (u.error) el.textContent = "GitHub war nicht erreichbar, es wird später erneut versucht.";
   else el.textContent = u.latest ? "Klangstation ist auf dem neuesten Stand." : "Noch nicht nach Updates gesucht.";
 }
 $("#update-check").onclick = async () => {
   if (S) S.update = await post("/api/update/check");
   renderUpdate();
+};
+
+/* Update aus der Oberflaeche: der root-Helfer laedt den Stand von GitHub und ruft install.sh auf. Klangstation
+   startet dabei neu - waehrenddessen scheitern die Abfragen, danach laedt die Seite die neue Oberflaeche. */
+let updatePoll = null;
+function updateProgress(st) {
+  const el = $("#update-state"), logEl = $("#update-log");
+  logEl.hidden = !st.log || !st.log.length;
+  logEl.textContent = (st.log || []).join("\n");
+  logEl.scrollTop = logEl.scrollHeight;
+  if (st.state === "done") {
+    clearInterval(updatePoll); updatePoll = null;
+    el.innerHTML = "<b>Update installiert.</b> Die Seite wird neu geladen …";
+    setTimeout(() => location.reload(), 3000);
+  } else if (st.state === "failed") {
+    clearInterval(updatePoll); updatePoll = null;
+    el.innerHTML = `<b>Update fehlgeschlagen:</b> ${esc(st.error || "unbekannter Fehler")}. Die letzten Zeilen stehen unten.`;
+    renderUpdate();
+  } else {
+    el.innerHTML = "<b>Update läuft …</b> Das dauert meist ein bis drei Minuten, auf einem Raspberry Pi auch länger. Klangstation startet dabei neu.";
+  }
+}
+function watchUpdate() {
+  if (updatePoll !== null) return;
+  updatePoll = setInterval(async () => {
+    // waehrend des Neustarts ist Klangstation kurz nicht erreichbar: still weiter versuchen
+    try { updateProgress(await api("/api/update/status", { quiet: true })); } catch (e) { /* Neustart */ }
+  }, 2000);
+  renderUpdate();
+}
+$("#update-run").onclick = async () => {
+  if (!confirm("Jetzt aktualisieren?\n\nKlangstation lädt die neue Version von GitHub und installiert sie. Laufende Musik wird dabei unterbrochen, die Oberfläche ist ein bis drei Minuten nicht erreichbar.")) return;
+  updateProgress(await post("/api/update/start"));
+  watchUpdate();
+};
+// Laeuft beim Oeffnen der Seite schon ein Update (z. B. von einem anderen Geraet gestartet)? Dann Fortschritt zeigen
+api("/api/update/status", { quiet: true }).then((st) => {
+  if (st.state === "running" || st.state === "starting") { updateProgress(st); watchUpdate(); }
+}).catch(() => {});
+
+/* API-Token fuer Home Assistant und Skripte */
+function renderToken() {
+  const has = settings && settings.api_token;
+  $("#token-state").textContent = has
+    ? `Ein Token ist eingerichtet (endet auf „${settings.api_token_hint || "?"}“).`
+    : "Kein Token eingerichtet.";
+  $("#token-state").classList.toggle("on", !!has);
+  $("#token-del").hidden = !has;
+  $("#token-new").textContent = has ? "Neues Token erzeugen" : "Token erzeugen";
+}
+$("#token-new").onclick = async () => {
+  if (settings && settings.api_token &&
+      !confirm("Neues Token erzeugen? Das alte gilt danach nicht mehr – Programme, die es nutzen, brauchen das neue.")) return;
+  const r = await post("/api/auth/token", {});
+  $("#token-value").textContent = r.token;
+  $("#token-show").hidden = false;
+  await loadSettings();
+};
+$("#token-del").onclick = async () => {
+  if (!confirm("Token löschen? Programme, die es nutzen, kommen dann nicht mehr herein.")) return;
+  await post("/api/auth/token", { delete: true });
+  $("#token-show").hidden = true;
+  await loadSettings();
+  toast("Token gelöscht.");
+};
+$("#token-copy").onclick = async () => {
+  const text = $("#token-value").textContent;
+  try {
+    await navigator.clipboard.writeText(text);  // nur in sicherem Kontext (HTTPS/localhost) verfuegbar
+    toast("Token kopiert.");
+  } catch (e) {
+    const range = document.createRange();
+    range.selectNodeContents($("#token-value"));
+    getSelection().removeAllRanges(); getSelection().addRange(range);
+    toast("Token markiert – jetzt mit Strg+C bzw. „Kopieren“ übernehmen.");
+  }
 };
 
 /* =========================================================== Sichern und Wiederherstellen */

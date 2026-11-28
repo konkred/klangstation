@@ -1825,7 +1825,8 @@ class Core:
     # ------------------------------------------------------------ Einstellungen
     async def update_settings(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         # Passwort und Freigaben haben eigene Wege (Pruefung, Passwort-Behandlung)
-        forbidden = set(changes) & {"auth_hash", "auth_scope", "shares", "upnp_uuid", "alarms"}
+        forbidden = set(changes) & {"auth_hash", "auth_scope", "api_token_hash", "api_token_hint", "shares", "upnp_uuid",
+                                    "alarms"}
         if forbidden:
             raise ValueError("Diese Einstellung lässt sich hier nicht ändern: " + ", ".join(sorted(forbidden)))
         old_loudness = self.settings.get("loudness")

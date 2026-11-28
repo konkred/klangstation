@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.25"
+VERSION = "0.2.26"
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -87,6 +87,8 @@ DEFAULTS: Dict[str, Any] = {
     "track_favorites": [],       # Lieblingstitel der Bibliothek: {uri, name, artist, album, duration}
     "auth_hash": "",             # leer = kein Zugangsschutz
     "auth_scope": "settings",    # "all" oder "settings"
+    "api_token_hash": "",        # SHA-256 des API-Tokens (Home Assistant, Skripte), leer = keins
+    "api_token_hint": "",        # letzte Zeichen des Tokens zum Wiedererkennen
     "shares": [],                # Netzwerkfreigaben (SMB/NFS)
     "cec_enabled": True,
     "cec_tv_on": True,           # beim Abspielen Fernseher einschalten und Eingang waehlen
@@ -103,7 +105,7 @@ DEFAULTS: Dict[str, Any] = {
 }
 
 # Werden nie ueber die API herausgegeben
-SECRET_KEYS = ("auth_hash",)
+SECRET_KEYS = ("auth_hash", "api_token_hash")
 
 _HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
@@ -139,6 +141,8 @@ _VALIDATORS = {
                                   and all(isinstance(f, dict) and isinstance(f.get("uri"), str) for f in v)),
     "auth_hash": lambda v: isinstance(v, str) and len(v) <= 300,
     "auth_scope": lambda v: v in ("all", "settings"),
+    "api_token_hash": lambda v: isinstance(v, str) and (v == "" or bool(re.fullmatch(r"[0-9a-f]{64}", v))),
+    "api_token_hint": lambda v: isinstance(v, str) and len(v) <= 8,
     "shares": lambda v: isinstance(v, list) and len(v) <= 20 and all(isinstance(s, dict) for s in v),
     "cec_enabled": lambda v: isinstance(v, bool),
     "cec_tv_on": lambda v: isinstance(v, bool),
@@ -178,6 +182,7 @@ class Settings:
         """Fuer die Oberflaeche: ohne Passwort-Hash und ohne Freigabe-Passwoerter."""
         out = {k: v for k, v in self._data.items() if k not in SECRET_KEYS}
         out["auth_enabled"] = bool(self._data.get("auth_hash"))
+        out["api_token"] = bool(self._data.get("api_token_hash"))
         out["shares"] = [dict(s, password="", has_password=bool(s.get("password"))) for s in self._data["shares"]]
         return out
 

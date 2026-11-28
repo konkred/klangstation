@@ -4,6 +4,7 @@ Zwei Stufen:
   "all"      - ohne Anmeldung ist nichts bedienbar
   "settings" - Abspielen geht fuer alle, Optionen/Kopplung/Freigaben nur mit Anmeldung
 Anfragen vom Pi selbst (Hooks der Audio-Dienste, Fernseh-Bildschirm) sind immer erlaubt.
+Programme (Home Assistant, Skripte) melden sich mit einem API-Token an: Kopfzeile "Authorization: Bearer <Token>".
 """
 from __future__ import annotations
 
@@ -27,7 +28,8 @@ LOCAL = {"127.0.0.1", "::1"}
 _PUBLIC_PREFIXES = ("/css/", "/js/", "/img/")
 _PUBLIC_PATHS = {"/", "/index.html", "/manifest.json", "/tv", "/tv.html", "/api/auth/status", "/api/auth/login", "/api/internal/hook"}
 # Bei Stufe "settings" geschuetzt (alles, was Einstellungen oder Geraete veraendert)
-_SETTINGS_PREFIXES = ("/api/settings", "/api/bluetooth/", "/api/shares", "/api/network", "/api/auth/password", "/api/tv/show",
+_SETTINGS_PREFIXES = ("/api/settings", "/api/bluetooth/", "/api/shares", "/api/network", "/api/auth/password",
+                      "/api/auth/token", "/api/tv/show",
                       "/api/backup", "/api/library/upload", "/api/update",
                       "/api/system/power")
 
@@ -91,6 +93,25 @@ class Auth:
     def scope(self) -> str:
         return self.settings.get("auth_scope")
 
+    # ------------------------------------------------------------ API-Token
+    def new_token(self) -> str:
+        """Erzeugt ein neues Token (ersetzt ein altes). Gespeichert wird nur der Hash, das Token selbst nur einmal angezeigt."""
+        token = "ks_" + secrets.token_urlsafe(32)
+        self.settings.update({"api_token_hash": hashlib.sha256(token.encode()).hexdigest(), "api_token_hint": token[-4:]})
+        return token
+
+    def delete_token(self) -> None:
+        self.settings.update({"api_token_hash": "", "api_token_hint": ""})
+
+    def token_valid(self, authorization: Optional[str]) -> bool:
+        stored = self.settings.get("api_token_hash")
+        if not stored or not authorization or not authorization.isascii():
+            return False
+        kind, _, token = authorization.partition(" ")
+        if kind.lower() != "bearer" or not token.strip():
+            return False
+        return hmac.compare_digest(hashlib.sha256(token.strip().encode()).hexdigest(), stored)
+
     # ------------------------------------------------------------ Sitzungen
     def make_cookie(self) -> str:
         expires = str(int(time.time()) + MAX_AGE)
@@ -104,8 +125,9 @@ class Auth:
         expected = hmac.new(self._secret, expires.encode(), hashlib.sha256).hexdigest()
         return hmac.compare_digest(sig, expected) and expires.isdigit() and int(expires) > time.time()
 
-    def needs_login(self, path: str, method: str, client: Optional[str], cookie: Optional[str]) -> bool:
-        if not self.enabled or client in LOCAL or self.cookie_valid(cookie):
+    def needs_login(self, path: str, method: str, client: Optional[str], cookie: Optional[str],
+                    authorization: Optional[str] = None) -> bool:
+        if not self.enabled or client in LOCAL or self.cookie_valid(cookie) or self.token_valid(authorization):
             return False
         if path in _PUBLIC_PATHS or path.startswith(_PUBLIC_PREFIXES):
             return False

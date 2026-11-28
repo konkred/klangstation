@@ -354,6 +354,20 @@
               </div>
               <p class="hint">Die Verbindung ist unverschlüsseltes HTTP. Das Passwort schützt vor Mitbewohnern und Gästen im WLAN, nicht vor jemandem, der den Netzwerkverkehr mitschneidet. Vergessen? Am Pi: <code>sudo /opt/klangstation/system/ks-reset-password</code></p>
             </fieldset>
+            <fieldset data-pane="access" hidden>
+              <legend>API-Token</legend>
+              <p id="token-state" class="auth-state"></p>
+              <div class="token-show" id="token-show" hidden>
+                <p class="hint">Jetzt kopieren – das Token wird nur dieses eine Mal angezeigt:</p>
+                <code class="token-value" id="token-value"></code>
+                <button type="button" class="btn" id="token-copy">Kopieren</button>
+              </div>
+              <div class="auth-buttons">
+                <button type="button" class="btn" id="token-new">Token erzeugen</button>
+                <button type="button" class="btn" id="token-del">Token löschen</button>
+              </div>
+              <p class="hint">Für Home Assistant und eigene Skripte, wenn ein Passwort gesetzt ist: Sie schicken das Token in der Kopfzeile <code>Authorization: Bearer …</code> mit und dürfen dann alles, was ein angemeldeter Browser darf. Ein neues Token ersetzt das alte.</p>
+            </fieldset>
             <fieldset data-pane="help" class="help" hidden>
               <legend>Hilfe</legend>
               <p class="hint">Tippe auf ein Thema, um es aufzuklappen.</p>
@@ -504,7 +518,9 @@
               <legend>Über Klangstation</legend>
               <p id="about-text"></p>
               <p id="update-state" class="hint"></p>
+              <button type="button" class="btn primary" id="update-run" hidden>Jetzt aktualisieren</button>
               <button type="button" class="btn" id="update-check">Jetzt nach Updates suchen</button>
+              <pre class="update-log" id="update-log" hidden></pre>
             </fieldset>
             <fieldset data-pane="about" hidden>
               <legend>Einstellungen sichern</legend>

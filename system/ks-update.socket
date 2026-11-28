@@ -1,0 +1,14 @@
+[Unit]
+Description=Klangstation: Update aus der Oberflaeche (Socket)
+
+[Socket]
+# Nur der Dienstbenutzer klangstation darf Anfragen stellen
+ListenStream=/run/ks-update.sock
+SocketUser=root
+SocketGroup=klangstation
+SocketMode=0660
+Accept=yes
+MaxConnections=2
+
+[Install]
+WantedBy=sockets.target

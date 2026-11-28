@@ -18,6 +18,9 @@ WITH_WIFI=1
 SPOTIFY_SOURCE=0
 TV_HEADLESS=0
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Optionen dieser Installation: das Update aus der Oberflaeche (ks-update) ruft install.sh spaeter genauso auf
+ARGS_FILE=/etc/klangstation/install-args
+SAVE_ARGS=()
 
 log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m!!\033[0m  %s\n' "$*" >&2; }
@@ -87,13 +90,13 @@ while [ $# -gt 0 ]; do
             [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]] && [ "$2" -ge 1 ] && [ "$2" -le 65535 ] \
                 || die "--port braucht eine Portnummer (1-65535)"
             PORT="$2"; shift 2 ;;
-        --no-airplay) WITH_AIRPLAY=0; shift ;;
-        --no-spotify) WITH_SPOTIFY=0; shift ;;
-        --no-upnp) WITH_UPNP=0; shift ;;
-        --no-bluetooth) WITH_BLUETOOTH=0; shift ;;
-        --no-wifi) WITH_WIFI=0; shift ;;
-        --spotify-from-source) SPOTIFY_SOURCE=1; shift ;;
-        --tv-headless) TV_HEADLESS=1; shift ;;
+        --no-airplay) WITH_AIRPLAY=0; SAVE_ARGS+=("$1"); shift ;;
+        --no-spotify) WITH_SPOTIFY=0; SAVE_ARGS+=("$1"); shift ;;
+        --no-upnp) WITH_UPNP=0; SAVE_ARGS+=("$1"); shift ;;
+        --no-bluetooth) WITH_BLUETOOTH=0; SAVE_ARGS+=("$1"); shift ;;
+        --no-wifi) WITH_WIFI=0; SAVE_ARGS+=("$1"); shift ;;
+        --spotify-from-source) SPOTIFY_SOURCE=1; SAVE_ARGS+=("$1"); shift ;;
+        --tv-headless) TV_HEADLESS=1; SAVE_ARGS+=("$1"); shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "Unbekannte Option: $1 (Hilfe: ./install.sh --help)" ;;
     esac
@@ -246,7 +249,7 @@ cp -r "$SRC/backend" "$SRC/web" "$SRC/system" "$SRC/requirements.txt" "$PREFIX/"
 find "$PREFIX/backend" -name '__pycache__' -prune -exec rm -rf {} +
 # Rechte unabhaengig von der Quelle setzen (ZIP/scp von Windows liefert oft 700/600)
 chmod -R u=rwX,go=rX "$PREFIX/backend" "$PREFIX/web" "$PREFIX/system" "$PREFIX/requirements.txt"
-for script in hooks/ks-hook ks-automount ks-netmount ks-netadmin ks-tv-kiosk ks-reset-password ks-spotify-sink; do
+for script in hooks/ks-hook ks-automount ks-netmount ks-netadmin ks-update ks-tv-kiosk ks-reset-password ks-spotify-sink; do
     sed -i 's/\r$//' "$PREFIX/system/$script"
     chmod 0755 "$PREFIX/system/$script"
 done
@@ -271,6 +274,10 @@ log "Richte das Einhaengen von Netzwerkfreigaben ein..."
 install -m 0644 "$PREFIX/system/ks-netmount.socket" "$PREFIX/system/ks-netmount@.service" /etc/systemd/system/
 # Netzwerk (Optionen > Netzwerk): WLAN, IP-Adressen, SSH und Port aendert ebenfalls nur ein root-Hilfsdienst
 install -m 0644 "$PREFIX/system/ks-netadmin.socket" "$PREFIX/system/ks-netadmin@.service" /etc/systemd/system/
+# Update aus der Oberflaeche: laedt nur den Stand von GitHub (main) und ruft install.sh mit diesen Optionen auf
+install -m 0644 "$PREFIX/system/ks-update.socket" "$PREFIX/system/ks-update@.service" /etc/systemd/system/
+install -d -m 0755 /etc/klangstation
+printf '%s\n' "${SAVE_ARGS[@]+"${SAVE_ARGS[@]}"}" > "$ARGS_FILE"
 rm -rf "$DATA/mpd-cache"   # frueher: Cache von MPDs SMB-Einbindung (enthielt Zugangsdaten im Dateinamen)
 
 # Die Distributionsdienste wuerden das Audiogeraet blockieren - Klangstation startet eigene Instanzen
@@ -357,7 +364,7 @@ printf '%s\n' '# Klangstation: kein ARP-Flux bei Kabel und WLAN im selben Netz' 
 sysctl -q -p /etc/sysctl.d/90-klangstation.conf >/dev/null 2>&1 || true
 systemctl daemon-reload
 install_firewall
-systemctl enable --now ks-netmount.socket ks-netadmin.socket
+systemctl enable --now ks-netmount.socket ks-netadmin.socket ks-update.socket
 systemctl enable klangstation.service
 systemctl restart klangstation.service
 if [ "$TV_HEADLESS" = 1 ]; then

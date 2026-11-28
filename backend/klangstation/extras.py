@@ -1,6 +1,8 @@
 """Kleine Helfer rund um das Geraet: Update-Hinweis, Musik hochladen, Sichern der Einstellungen."""
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import re
 import time
@@ -53,6 +55,46 @@ class UpdateCheck:
         return self.public()
 
 
+# ---------------------------------------------------------------- Update aus der Oberflaeche
+UPDATE_SOCKET = "/run/ks-update.sock"
+UPDATE_STATE = Path("/run/ks-update")
+
+
+async def update_start() -> Dict[str, Any]:
+    """Bittet den root-Helfer ks-update, den Stand von GitHub zu laden und install.sh auszufuehren."""
+    try:
+        reader, writer = await asyncio.wait_for(asyncio.open_unix_connection(UPDATE_SOCKET), timeout=5)
+    except (OSError, asyncio.TimeoutError):
+        return {"ok": False, "error": "Update-Dienst fehlt – einmal von Hand mit install.sh aktualisieren"}
+    try:
+        writer.write(b'{"action": "start"}\n')
+        await writer.drain()
+        line = await asyncio.wait_for(reader.readline(), timeout=30)
+        return json.loads(line or b"{}") or {"ok": False, "error": "Keine Antwort vom Update-Dienst"}
+    except asyncio.TimeoutError:
+        return {"ok": False, "error": "Zeitüberschreitung"}
+    except (OSError, ValueError) as exc:
+        return {"ok": False, "error": f"Update-Dienst: {exc}"}
+    finally:
+        writer.close()
+
+
+def update_status(lines: int = 12) -> Dict[str, Any]:
+    """Stand des Updates und die letzten Zeilen der Ausgabe von install.sh (ohne Farbcodes)."""
+    try:
+        status = json.loads((UPDATE_STATE / "status.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        status = {"state": "none"}
+    try:
+        text = (UPDATE_STATE / "log").read_text(encoding="utf-8", errors="replace")
+        tail = [re.sub(r"\x1b\[[0-9;]*m", "", l) for l in text.splitlines() if l.strip()][-lines:]
+    except OSError:
+        tail = []
+    status["log"] = tail
+    status["available"] = Path(UPDATE_SOCKET).exists()
+    return status
+
+
 # ---------------------------------------------------------------- Musik hochladen
 UPLOAD_DIR = MEDIA_ROOT / LOCAL_DIR / "Hochgeladen"
 UPLOAD_MAX = 4 * 1024 ** 3        # je Datei
@@ -74,8 +116,8 @@ def upload_target(rel: str) -> Path:
 # ---------------------------------------------------------------- Sichern
 BACKUP_FORMAT = 1
 BACKUP_MAX = 5 * 1024 ** 2
-# Passwort-Hash und Schutzumfang bleiben am Geraet; die UPnP-Kennung gehoert zu genau einem Geraet
-BACKUP_SKIP = {"auth_hash", "auth_scope", "upnp_uuid"}
+# Passwort-Hash, Schutzumfang und API-Token bleiben am Geraet; die UPnP-Kennung gehoert zu genau einem Geraet
+BACKUP_SKIP = {"auth_hash", "auth_scope", "api_token_hash", "api_token_hint", "upnp_uuid"}
 
 
 def make_backup(settings: Dict[str, Any], playlist_dir: Path) -> Dict[str, Any]:

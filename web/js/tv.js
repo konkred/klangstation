@@ -5,6 +5,8 @@ const KIND = { file: "Bibliothek", radio: "Webradio", cd: "Audio-CD", spotify: "
   upnp: "UPnP/DLNA", bluetooth: "Bluetooth" };
 
 let S = null, receivedAt = 0, lastArt = null, webBuild = null;
+// Lautstaerke-Anzeige: zuletzt gesehener Wert je Quelle, damit ein Quellenwechsel (z. B. MPD 60 -> Spotify 100) nicht aufblendet
+let osdLast = null, osdTimer = null;
 // Liedtext zum aktuellen Titel: {key, data} - data null = (noch) keiner
 let lyr = { key: null, data: null, line: -1 };
 
@@ -57,6 +59,7 @@ function render() {
   $("#idle").hidden = !!active;
   sleepTick();
   renderBattery();
+  renderVolume();
   if (!active) { renderIdle(); return; }
   $("#playing").classList.toggle("paused", n.state === "pause");
   $("#badge").textContent = (S.timers && S.timers.ringing ? "Wecker · " : "") + (KIND[n.kind] || "") + (n.extra ? " · " + n.extra : "") + (n.state === "pause" ? " · Pause" : "");
@@ -287,6 +290,22 @@ function moveIdle() {
   box.style.top = Math.round(h * 0.10 + Math.random() * Math.max(0, bottom - h * 0.10 - bh)) + "px";
 }
 
+/* Kurz eingeblendete Lautstaerke, wenn sie sich aendert (Handy, Oberflaeche, Fernbedienung der App) */
+function renderVolume() {
+  const vol = typeof S.volume === "number" ? Math.round(S.volume) : -1;
+  const cur = { source: S.source, vol };
+  const prev = osdLast;
+  osdLast = cur;
+  if (!prev || vol < 0 || prev.vol < 0 || prev.source !== cur.source || prev.vol === vol) return;
+  $("#osd-fill").style.width = Math.max(0, Math.min(100, vol)) + "%";
+  $("#osd-val").textContent = vol;
+  $("#osd-waves").style.opacity = vol === 0 ? "0" : "1";
+  const osd = $("#osd");
+  osd.classList.add("show");
+  clearTimeout(osdTimer);
+  osdTimer = setTimeout(() => osd.classList.remove("show"), 2500);
+}
+
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
   ws.onmessage = (ev) => {
@@ -303,6 +322,7 @@ function connect() {
       ? "Anmeldung nötig – bitte Klangstation im Browser öffnen und anmelden"
       : "Verbindung zur Klangstation wird hergestellt …";
     $("#playing").hidden = true; $("#idle").hidden = false;
+    osdLast = null;
     setTimeout(connect, ev.code === 4401 ? 15000 : 2000);
   };
   ws.onopen = () => { $("#idle-hint").textContent = ""; };

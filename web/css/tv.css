@@ -146,3 +146,23 @@ h1 {
   .lyrics .line { transform-origin: center; }
   .with-lyrics .cover { width: 40vw; height: 40vw; }
 }
+
+/* ---------------------------------------------------------- Lautstaerke (kurz eingeblendet) */
+.osd {
+  position: fixed; left: 50%; bottom: 7vh; z-index: 5; transform: translate(-50%, 2vh);
+  display: flex; align-items: center; gap: 2vh; width: min(62vh, 86vw); padding: 2vh 3vh;
+  border-radius: 1.4vh; background: rgba(3,7,15,.9); border: .15vh solid rgba(143,179,234,.35);
+  -webkit-backdrop-filter: blur(1.2vh); backdrop-filter: blur(1.2vh);
+  box-shadow: 0 1.5vh 4vh rgba(0,0,0,.6); color: var(--ink);
+  opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
+}
+.osd.show { opacity: 1; transform: translate(-50%, 0); }
+.osd-icon { width: 4.5vh; height: 4.5vh; flex: none; color: var(--glow); }
+.osd .bar { flex: 1; height: 1.4vh; }
+.osd .fill { transition: width .2s ease-out; }
+.osd-val { min-width: 3.2em; text-align: right; font-size: 3.4vh; font-variant-numeric: tabular-nums; }
+html[data-theme="winamp"] .osd {
+  border-radius: 0; background: #000; border: none; text-shadow: 0 0 1vh rgba(0,255,0,.35);
+  box-shadow: 0 0 0 .3vh #101016, 0 0 0 .7vh #39394a, 0 0 0 .8vh #6b6b7d;
+}
+html[data-theme="hifi"] .osd { background: rgba(24,15,8,.94); border-color: rgba(214,170,96,.55); }

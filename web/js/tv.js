@@ -61,6 +61,7 @@ function render() {
   $("#idle").hidden = !!active;
   sleepTick();
   renderBattery();
+  renderLink();
   renderVolume();
   renderPlayback(n);
   if (!active) { renderIdle(); return; }
@@ -267,8 +268,41 @@ function renderBattery() {
     "<span>" + b.percent + " %</span>";
 }
 
+/* Verbindung oben rechts im Stil von Windows 7: LAN = Bildschirm mit Stecker, WLAN = fuenf steigende Balken,
+   keine Verbindung = Bildschirm mit rotem Kreuz */
+function renderLink() {
+  const l = (S && S.link) || null, el = $("#link");
+  el.hidden = !l;
+  if (!l) return;
+  const key = l.type + "/" + l.bars;
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.classList.toggle("offline", !l.type);
+  if (l.type === "wifi") {
+    let bars = "";
+    for (let i = 0; i < 5; i++) {
+      const h = 3 + i * 2.25;
+      bars += '<rect x="' + (1 + i * 4.2) + '" y="' + (13 - h) + '" width="3" height="' + h + '" rx=".5"' +
+        (i < l.bars ? ' class="on"' : "") + "/>";
+    }
+    el.title = "WLAN, Signal " + l.bars + " von 5";
+    el.innerHTML = '<svg viewBox="0 0 22 14" aria-hidden="true">' + bars + "</svg>";
+    return;
+  }
+  el.title = l.type ? "LAN verbunden" : "Keine Netzwerkverbindung";
+  el.innerHTML =
+    '<svg viewBox="0 0 22 14" aria-hidden="true"><rect x="6.75" y=".75" width="14.5" height="9.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.5"/>' +
+    '<rect class="screen" x="8.5" y="2.5" width="11" height="6"/><path d="M12 10.5v1.5h-2.5v1.25h9V12H16v-1.5" fill="currentColor"/>' +
+    '<path d="M0 8h3.5M3.5 6.25h2.5v3.5H3.5z" fill="currentColor" stroke="currentColor" stroke-width="1.2"/>' +
+    (l.type ? "" : '<g class="x"><circle cx="5" cy="9" r="4.5"/><path d="M3.2 7.2l3.6 3.6M6.8 7.2l-3.6 3.6" stroke="#fff" stroke-width="1.4" stroke-linecap="round"/></g>') +
+    "</svg>";
+}
+
+const WD = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
+const MON = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "Okt", "Nov", "Dez"];
 function clock() {
   const d = new Date();
+  $("#date").textContent = WD[d.getDay()] + " " + d.getDate() + ". " + MON[d.getMonth()];
   const time = d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
   $("#clock").textContent = time;
   $("#idle-time").textContent = time;

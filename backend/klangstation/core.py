@@ -523,6 +523,7 @@ class Core:
             "history": self.history if self.settings.get("tv_history") else [],
             "weather": self.weather.public(),
             "battery": self.battery,
+            "link": self.net.link,
             "update": self.update_check.public(),
             "web_build": WEB_BUILD,
             "ts": time.time(),

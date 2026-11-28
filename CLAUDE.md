@@ -304,7 +304,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 
 * **Pi** (zu Hause, erst mit dem Nutzer Pi OS Lite neu aufsetzen): Installation mit `--tv-headless`; Wecker mit CEC (Fernseher
   an?) und Ruhebildschirm am Fernseher; Equalizer an vc4hdmi (`default:CARD=…` als slave); Synology/SMB samt Ausfall und „Neu“ bei
-  großer Bibliothek (Dauer von `sort -Last-Modified`); Obergrenze bei UPnP/Bluetooth; eingebautes WLAN verbinden/trennen (nur mit
+  großer Bibliothek (Dauer von `sort -Last-Modified`); Obergrenze bei UPnP/Bluetooth; eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit
   Kabel testen); Bluetooth mit iPhone (eingebaut); UPnP; Webradio-Netzausfall; Spotify/AirPlay nach dem Neuaufsetzen erneut.
 * **Thin Client:** Equalizer mit 7.1 an echter Karte (USB-Karte CM106 des Nutzers). Bluetooth geht dort nicht (kein Adapter).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).

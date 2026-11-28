@@ -173,3 +173,22 @@ html[data-theme="hifi"] .osd { background: rgba(24,15,8,.94); border-color: rgba
 @media (orientation: portrait) { .next-up { margin-left: auto; margin-right: auto; max-width: 80vw; } }
 .next-up .next-label { text-transform: none; opacity: .75; margin-right: .6em; }
 .next-up .next-label::after { content: " ›"; }
+
+/* ---------------------------------------------------------- Verbindung und Datum oben rechts */
+.date { color: var(--ink); opacity: .85; font-size: .8em; white-space: nowrap; }
+.link { display: inline-flex; align-items: center; color: var(--ink); opacity: .85; }
+.link svg { height: 1.25em; width: auto; overflow: visible; }
+.link rect { fill: currentColor; opacity: .3; }
+.link rect.on { opacity: 1; }
+.link rect[fill="none"] { fill: none; opacity: 1; }
+.link .screen { fill: var(--glow); opacity: .55; }
+.link.offline .screen { opacity: .15; }
+.link .x circle { fill: #e2392e; }
+/* Schmal (Handy hochkant): Geraetename kuerzen statt die Symbole aus dem Bild zu schieben, Akku ohne Prozent, Datum weg */
+.brand { min-width: 0; white-space: nowrap; }
+.brand span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.top-right { flex: none; margin-left: 2vw; }
+@media (max-width: 600px) {
+  .brand span:last-child, .battery span { display: none; }
+}
+@media (max-width: 440px) { .date { display: none; } }

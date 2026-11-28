@@ -34,7 +34,7 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 | Bibliothek | Alben, Interpreten, Genres, neu hinzugefügt, zuletzt gespielt, Ordner, Suche; Lieblingstitel per Stern |
 | Wiedergabelisten | speichern, laden, ab Eintrag abspielen, umbenennen, Einträge entfernen; auch Radiosender |
 | HDMI-CEC | TV beim Abspielen einschalten und Eingang wählen, TV-Fernbedienung, Pause bei TV aus, optional Standby |
-| „Läuft gerade“ | Vollbild unter `/tv` am HDMI-Ausgang oder in jedem Browser; ohne Wiedergabe Uhr, Wecker, Wetter ([Open-Meteo](https://open-meteo.com)) und zuletzt gehörte Cover; bei Bibliothek und CD der nächste Titel („Als Nächstes“); kurze Einblendung bei Lautstärke, Pause/Weiter und Titelsprung; auf Laptops der Akkustand |
+| „Läuft gerade“ | Vollbild unter `/tv` am HDMI-Ausgang oder in jedem Browser; ohne Wiedergabe Uhr, Wecker, Wetter ([Open-Meteo](https://open-meteo.com)) und zuletzt gehörte Cover; bei Bibliothek und CD der nächste Titel („Als Nächstes“); kurze Einblendung bei Lautstärke, Pause/Weiter und Titelsprung; oben rechts Verbindung (LAN oder WLAN mit Signalstärke), Datum und Uhrzeit, auf Laptops der Akkustand |
 | Schlummer-Timer & Wecker | Timer mit Ausblenden; Wecker mit Radio, Wiedergabeliste oder Bibliothek, wird langsam lauter |
 | Liedtexte | auf „Läuft gerade“ zeilengenau mitlaufend, aus einer `.lrc`-Datei neben dem Titel oder von [LRCLIB](https://lrclib.net) (frei, ohne Key); nicht bei Webradio |
 | Lautstärke & Übergänge | Angleichen nach ReplayGain (Album/Titel automatisch) oder dynamisch, Überblenden 2–10 s; nicht bei bit-perfekt; Startlautstärke und Obergrenze |

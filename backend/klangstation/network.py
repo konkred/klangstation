@@ -96,6 +96,55 @@ def _security(flags: str) -> str:
     return "wpa-psk"
 
 
+def _default_iface() -> str:
+    """Schnittstelle der Standardroute (IPv4, sonst IPv6) - liest /proc, ohne Prozess zu starten."""
+    best = ("", 1 << 32)
+    try:
+        with open("/proc/net/route", encoding="ascii") as fh:
+            for line in fh.readlines()[1:]:
+                f = line.split()
+                # Ziel 0.0.0.0, Flag UP (1)
+                if len(f) >= 8 and f[1] == "00000000" and f[7] == "00000000" and int(f[3], 16) & 1:
+                    if int(f[6]) < best[1]:
+                        best = (f[0], int(f[6]))
+    except (OSError, ValueError):
+        pass
+    if best[0]:
+        return best[0]
+    try:
+        with open("/proc/net/ipv6_route", encoding="ascii") as fh:
+            for line in fh:
+                f = line.split()
+                # ::/0, Flag UP, nicht ueber lo (unerreichbare Routen)
+                if len(f) >= 10 and f[0] == "0" * 32 and f[1] == "00" and f[9] != "lo" and int(f[8], 16) & 1:
+                    if int(f[5], 16) < best[1]:
+                        best = (f[9], int(f[5], 16))
+    except (OSError, ValueError):
+        pass
+    return best[0]
+
+
+def default_link() -> Dict[str, Any]:
+    """Verbindung fuer die Anzeige oben rechts: {"type": "ethernet"|"wifi"|"", "bars": 0-5} (bars nur bei WLAN)."""
+    dev = _default_iface()
+    if not dev:
+        return {"type": "", "bars": 0}
+    if not os.path.isdir(f"/sys/class/net/{dev}/wireless"):
+        return {"type": "ethernet", "bars": 0}
+    quality = 0.0
+    try:
+        with open("/proc/net/wireless", encoding="ascii") as fh:
+            for line in fh.readlines()[2:]:
+                name, _, rest = line.partition(":")
+                if name.strip() == dev:
+                    quality = float(rest.split()[1].rstrip("."))
+    except (OSError, ValueError, IndexError):
+        pass
+    pct = quality / 70 * 100   # Linkqualitaet der WLAN-Treiber: 0..70
+    bars = 5 if pct >= 80 else 4 if pct >= 60 else 3 if pct >= 40 else 2 if pct >= 20 else 1
+    return {"type": "wifi", "bars": bars}
+
+
 class Network:
     def __init__(self) -> None:
         self.nmcli = shutil.which("nmcli") is not None
@@ -103,6 +152,8 @@ class Network:
         self._sig = ""
         # IP-Aenderung, die noch bestaetigt werden muss: {"until": Zeitpunkt, "address": neue Adresse}
         self.pending: Optional[Dict[str, Any]] = None
+        # Verbindung fuer „Laeuft gerade“ (LAN/WLAN mit Balken)
+        self.link: Dict[str, Any] = {"type": "", "bars": 0}
 
     # ------------------------------------------------------------ Ueberwachung
     async def changed(self) -> bool:
@@ -118,6 +169,9 @@ class Network:
         if self.nmcli:
             _, dev = await _run("nmcli", "-t", "-f", "DEVICE,STATE,CONNECTION", "device")
             sig += dev
+        link = default_link()
+        link_changed = link != self.link
+        self.link = link
         if self.pending and time.time() > self.pending["until"] + 5:
             self.pending = None   # der Hilfsdienst hat zurueckgenommen
             sig += "x"
@@ -127,7 +181,7 @@ class Network:
             if not first:
                 self.rev += 1
                 return True
-        return False
+        return link_changed
 
     def public(self) -> Dict[str, Any]:
         """Kurzfassung fuer den Zustand: Aenderungszaehler und offene Bestaetigung."""

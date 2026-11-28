@@ -9,6 +9,7 @@ Erlaubt ist ausschliesslich:
   * den SSH-Server ein- und ausschalten
   * den Port der Weboberflaeche aendern (Dienst, Kiosk, Firewall)
   * das Geraet neu starten oder herunterfahren
+  * lesen: Arbeitsspeicher (Typ, Takt, Steckplaetze per dmidecode; die DMI-Tabelle darf nur root lesen)
 Den Socket erreicht nur die Gruppe klangstation.
 Anfrage: eine JSON-Zeile auf stdin, Antwort: eine JSON-Zeile auf stdout.
 Aufruf mit --rollback (vom Zeitgeber ks-net-rollback.timer): alte IP-Einstellung wiederherstellen.
@@ -408,6 +409,37 @@ def do_power(req):
     answer(True)
 
 
+def do_memory(req):
+    """Arbeitsspeicher aus der SMBIOS-Tabelle: Typ, Takt, Bauform, belegte und vorhandene Steckplaetze."""
+    code, out = run(["dmidecode", "-t", "16", "-t", "17"])
+    if code != 0:
+        answer(False, "dmidecode: " + out[:200])
+    slots, modules = 0, []
+    for block in out.split("\nHandle ")[1:]:
+        lines = block.splitlines()
+        title = lines[1].strip() if len(lines) > 1 else ""
+        fields = {}
+        for line in lines[2:]:
+            key, sep, value = line.strip().partition(": ")
+            if sep:
+                fields[key] = value.strip()
+        if title == "Physical Memory Array" and fields.get("Use") == "System Memory":
+            try:
+                slots += int(fields.get("Number Of Devices", "0"))
+            except ValueError:
+                pass
+        elif title == "Memory Device":
+            size = fields.get("Size", "")
+            if not size or size.startswith(("No Module", "Not Installed", "0 ")) or size == "Unknown":
+                continue
+            clean = lambda v: "" if not v or v.lower() in ("unknown", "not specified", "undefined") or "o.e.m" in v.lower() else v
+            modules.append({"size": size, "type": clean(fields.get("Type", "")), "form": clean(fields.get("Form Factor", "")),
+                            "speed": clean(fields.get("Configured Memory Speed") or fields.get("Speed", "")),
+                            "max_speed": clean(fields.get("Speed", "")), "manufacturer": clean(fields.get("Manufacturer", "")),
+                            "part": clean(fields.get("Part Number", "")), "locator": clean(fields.get("Locator", ""))})
+    answer(True, slots=max(slots, len(modules)), modules=modules)
+
+
 def main():
     if sys.argv[1:] == ["--rollback"]:
         rollback()
@@ -422,7 +454,7 @@ def main():
         "wifi_connect": do_wifi_connect, "wifi_forget": do_wifi_forget, "wifi_radio": do_wifi_radio,
         "wifi_scan": do_wifi_scan, "wifi_up": lambda r: do_con(r, True), "wifi_down": lambda r: do_con(r, False),
         "ipv4": do_ipv4, "ipv4_confirm": do_ipv4_confirm, "ipv4_revert": do_ipv4_revert,
-        "ssh": do_ssh, "port": do_port, "power": do_power,
+        "ssh": do_ssh, "port": do_port, "power": do_power, "memory": do_memory,
     }
     fn = actions.get(req.get("action"))
     if not fn:

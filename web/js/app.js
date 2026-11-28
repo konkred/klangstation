@@ -968,6 +968,7 @@ function renderSysInfo(sy) {
     row("Board", b.name, b.detail),
     row("Prozessor", c.name, c.detail),
     row("Arbeitsspeicher", r.name, r.detail),
+    row("RAM-Module", (sy.memory || {}).name, (sy.memory || {}).detail, (sy.memory || {}).modules),
     row("Bootlaufwerk", d.name, d.detail, d.device, d.fstype, d.usage),
     row("Akku", a.name, a.health, a.model, a.cycles),
     row("Betriebssystem", o.name, o.boot ? `Start per ${o.boot}` : ""),

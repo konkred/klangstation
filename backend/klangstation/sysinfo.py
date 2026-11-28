@@ -193,6 +193,34 @@ def _os() -> Dict[str, str]:
             "boot": boot}
 
 
+# Raspberry Pi: keine SMBIOS-Tabelle, der Speicher ist verloetet - Typ und Takt ergeben sich aus dem Modell
+_PI_RAM = (("Raspberry Pi 5", "LPDDR4X", "4267 MT/s"), ("Compute Module 5", "LPDDR4X", "4267 MT/s"),
+           ("Raspberry Pi 500", "LPDDR4X", "4267 MT/s"), ("Raspberry Pi 4", "LPDDR4", "3200 MT/s"),
+           ("Raspberry Pi 400", "LPDDR4", "3200 MT/s"), ("Compute Module 4", "LPDDR4", "3200 MT/s"),
+           ("Raspberry Pi 3", "LPDDR2", "900 MT/s"), ("Raspberry Pi Zero 2", "LPDDR2", "900 MT/s"))
+
+
+def memory_summary(helper: Optional[Dict[str, Any]]) -> Optional[Dict[str, str]]:
+    """Zeile „RAM-Module“: Typ und Takt, belegte Steckplaetze, Hersteller/Teilenummer (aus ks-netadmin bzw. Pi-Modell)."""
+    modules = (helper or {}).get("modules") or []
+    if helper and helper.get("ok") and modules:
+        first = modules[0]
+        kind = " ".join(p for p in (first.get("type"), first.get("form")) if p)
+        speeds = [m.get("speed") for m in modules if m.get("speed")]
+        main = " · ".join(p for p in (kind, min(speeds, key=lambda v: int(v.split()[0]) if v.split()[0].isdigit() else 0)
+                                      if speeds else "") if p)
+        slots = helper.get("slots") or len(modules)
+        used = f"{len(modules)} von {slots} Steckplätzen belegt" if slots > 1 else "1 Steckplatz, belegt"
+        parts = [" ".join(p for p in (m.get("size") if len(modules) > 1 else "", m.get("manufacturer"), m.get("part")) if p)
+                 for m in modules]
+        return {"name": main or "unbekannt", "detail": used, "modules": ", ".join(p for p in parts if p)}
+    model = _read("/proc/device-tree/model")
+    for prefix, kind, speed in _PI_RAM:
+        if model.startswith(prefix):
+            return {"name": f"{kind} · {speed}", "detail": "auf der Platine verlötet", "modules": ""}
+    return None
+
+
 def _collect_static() -> Dict[str, Any]:
     return {"board": _board(), "cpu": _cpu(), "disk": _boot_disk(), "os": _os(), "hostname": platform.node()}
 

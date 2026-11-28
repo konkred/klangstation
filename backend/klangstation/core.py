@@ -113,6 +113,7 @@ class Core:
         self._last_mpd: "tuple[Dict[str, str], Dict[str, str]]" = ({}, {})
         # Naechster Titel der Warteschlange: (Schluessel aus Playlist-Version und Song-ID, Angaben)
         self._next_cache: "tuple[tuple, Optional[Dict[str, str]]]" = ((), None)
+        self._memory: Optional[Dict[str, str]] = None   # RAM-Module (Optionen › Info), {} = nicht ermittelbar
         # Webradio nach Verbindungsabbruch: {"uri", "until", "next"} solange neu verbunden wird
         self._stream_retry: Optional[Dict[str, Any]] = None
         self._stream_heard: Optional[Dict[str, str]] = None  # zuletzt wirklich laufender Sender (kaputte zaehlen nicht)
@@ -1912,6 +1913,17 @@ class Core:
     async def _weather_now(self) -> None:
         if await self.weather.refresh():
             self.push()
+
+    async def memory_info(self) -> Optional[Dict[str, str]]:
+        """RAM-Module fuer Optionen › Info; einmal pro Start ueber den root-Helfer (DMI darf nur root lesen)."""
+        if self._memory is None:
+            helper = None
+            if not os.path.exists("/proc/device-tree/model"):
+                helper = await self.net.helper({"action": "memory"}, timeout=15)
+                if not helper.get("ok"):
+                    log.info("RAM-Module nicht lesbar: %s", helper.get("error"))
+            self._memory = sysinfo.memory_summary(helper) or {}
+        return self._memory or None
 
     def tv_status(self) -> Dict[str, Any]:
         return {"enabled": self.settings.get("tv_enabled"), "launch": self.tv_launch}

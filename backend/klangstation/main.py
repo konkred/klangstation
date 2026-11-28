@@ -427,7 +427,7 @@ async def settings_endpoint(request):
                "active_output": core.output, "surround": core.surround, "services": core.services(), "cec": core.cec.public(),
                "eq": {"available": audio.eq_available(), "active": audio.eq_active(), "bands": audio.EQ_BANDS},
                "shares": core.shares_public(), "version": VERSION,
-               "system": await asyncio.to_thread(sysinfo.info)})
+               "system": dict(await asyncio.to_thread(sysinfo.info), memory=await core.memory_info())})
 
 
 async def backup_get(request):

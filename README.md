@@ -42,7 +42,7 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 | Handy | als App auf den Homescreen legen; auf Wunsch Titel, Cover und Tasten im Sperrbildschirm (Bibliothek, Radio, CD) |
 | Erscheinungsbild | sieben zur Wahl, von Media Player der 2000er bis Windows XP (siehe [Erscheinungsbild](#erscheinungsbild)) |
 | Netzwerk | Adapter anzeigen, DHCP oder feste Adresse (mit Rücknahme), WLAN auch per USB-Stick, SSH ein/aus, Port der Weboberfläche |
-| Info | Board, Prozessor, Speicher, Laufwerk, Akku und Betriebssystem; Neustart und Herunterfahren |
+| Info | Board, Prozessor, Arbeitsspeicher (Typ, Takt, belegte Steckplätze), Laufwerk, Akku und Betriebssystem; Neustart und Herunterfahren |
 | Zugangsschutz | optionales Passwort für die Optionen oder die ganze Oberfläche; API-Token für Home Assistant und Skripte |
 | Musik hochladen | Dateien oder ganze Ordner per Browser in den internen Speicher kopieren (`Lokal/Hochgeladen`), auch vom Handy |
 | Nachtmodus | Lautstärke im Zeitfenster oder rund um die Uhr begrenzen (nicht bei Spotify und AirPlay, der Wecker ist ausgenommen) |
@@ -510,7 +510,7 @@ Passwort übergibt er per Datei an `mount.cifs`, die nur während des Einhängen
 Lesen geht ohne Rechte (`nmcli`, `ip`, `ss`, `systemctl`). Ändern darf nur der root-Hilfsdienst `ks-netadmin`
 (`ks-netadmin.socket`, nur für die Gruppe `klangstation`). Er kann ausschließlich: WLAN verbinden, trennen und
 vergessen, WLAN ein-/ausschalten, IPv4 einer LAN-/WLAN-Verbindung auf DHCP oder eine feste Adresse stellen,
-den SSH-Server ein-/ausschalten, den Port der Weboberfläche ändern und das Gerät neu starten oder herunterfahren. WLAN-Passwörter schreibt er direkt in ein
+den SSH-Server ein-/ausschalten, den Port der Weboberfläche ändern und das Gerät neu starten oder herunterfahren; lesend außerdem die Speichermodule (`dmidecode`, die DMI-Tabelle darf nur root lesen). WLAN-Passwörter schreibt er direkt in ein
 NetworkManager-Profil (`/etc/NetworkManager/system-connections`, nur root), nie auf die Kommandozeile. Vor einer
 IP-Änderung legt er einen Zeitgeber `ks-net-rollback.timer` an (2 Minuten), der die alte Einstellung
 wiederherstellt, falls die Oberfläche die neue nicht bestätigt.

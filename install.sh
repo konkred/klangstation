@@ -161,6 +161,8 @@ install_packages() {
         v4l-utils cifs-utils nfs-common cdparanoia flac alsa-utils ntfs-3g \
         dosfstools exfatprogs
     # dosfstools/exfatprogs: fsck.vfat bzw. fsck.exfat, sonst prueft systemd FAT- und exFAT-Sticks beim Einhaengen nicht
+    # dmidecode: Typ, Takt und Steckplaetze des Arbeitsspeichers fuer Optionen > Info (PCs; der Pi hat keine SMBIOS-Tabelle)
+    [ -e /proc/device-tree/model ] || apt-get install -y --no-install-recommends dmidecode || warn "dmidecode nicht installiert"
     # Equalizer (ALSA-Plugin mit den LADSPA-Filtern aus caps); ohne die Pakete bleibt er in der Oberflaeche aus
     apt-get install -y --no-install-recommends libasound2-plugin-equal caps \
         || warn "Equalizer-Pakete nicht installiert - der Equalizer bleibt aus"

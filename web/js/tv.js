@@ -7,6 +7,8 @@ const KIND = { file: "Bibliothek", radio: "Webradio", cd: "Audio-CD", spotify: "
 let S = null, receivedAt = 0, lastArt = null, webBuild = null;
 // Lautstaerke-Anzeige: zuletzt gesehener Wert je Quelle, damit ein Quellenwechsel (z. B. MPD 60 -> Spotify 100) nicht aufblendet
 let osdLast = null, osdTimer = null;
+// Pause/Weiter und Titelsprung: zuletzt gesehener Titel und Zustand (fuer die Einblendung)
+let playLast = null;
 // Liedtext zum aktuellen Titel: {key, data} - data null = (noch) keiner
 let lyr = { key: null, data: null, line: -1 };
 
@@ -60,6 +62,7 @@ function render() {
   sleepTick();
   renderBattery();
   renderVolume();
+  renderPlayback(n);
   if (!active) { renderIdle(); return; }
   $("#playing").classList.toggle("paused", n.state === "pause");
   $("#badge").textContent = (S.timers && S.timers.ringing ? "Wecker · " : "") + (KIND[n.kind] || "") + (n.extra ? " · " + n.extra : "") + (n.state === "pause" ? " · Pause" : "");
@@ -68,6 +71,9 @@ function render() {
   scrollText($("#album"), n.album || "");
   $("#format").textContent = audioFormat(n);
   setArt(n.art || null);
+  const nx = n.next;
+  $("#next-up").hidden = !nx || !nx.title;
+  $("#next-title").textContent = nx && nx.title ? nx.title + (nx.artist ? " – " + nx.artist : "") : "";
   loadLyrics(n);
   tick();
 }
@@ -290,20 +296,57 @@ function moveIdle() {
   box.style.top = Math.round(h * 0.10 + Math.random() * Math.max(0, bottom - h * 0.10 - bh)) + "px";
 }
 
-/* Kurz eingeblendete Lautstaerke, wenn sie sich aendert (Handy, Oberflaeche, Fernbedienung der App) */
+/* Kurze Einblendung unten (Lautstaerke, Pause/Weiter, Titelsprung) */
+const OSD_ICONS = {
+  vol: '<path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor"/><path class="waves" d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  mute: '<path d="M3 9v6h4l5 5V4L7 9H3z" fill="currentColor"/>',
+  play: '<path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/>',
+  pause: '<path d="M6 4.5h4.2v15H6zM13.8 4.5H18v15h-4.2z" fill="currentColor"/>',
+  next: '<path d="M5 5v14l10.5-7zM16.5 5h3v14h-3z" fill="currentColor"/>',
+  prev: '<path d="M19 5v14L8.5 12zM4.5 5h3v14h-3z" fill="currentColor"/>',
+};
+function osdShow(icon, text, vol) {
+  $("#osd-icon").innerHTML = OSD_ICONS[icon];
+  const bar = vol !== undefined;
+  $("#osd-bar").hidden = !bar;
+  if (bar) $("#osd-fill").style.width = Math.max(0, Math.min(100, vol)) + "%";
+  $("#osd-val").textContent = text;
+  const osd = $("#osd");
+  osd.classList.toggle("text-only", !bar);
+  osd.classList.add("show");
+  clearTimeout(osdTimer);
+  osdTimer = setTimeout(() => osd.classList.remove("show"), 2500);
+}
+
+/* Lautstaerke, wenn sie sich aendert (Handy, Oberflaeche, Fernbedienung der App) */
 function renderVolume() {
   const vol = typeof S.volume === "number" ? Math.round(S.volume) : -1;
   const cur = { source: S.source, vol };
   const prev = osdLast;
   osdLast = cur;
   if (!prev || vol < 0 || prev.vol < 0 || prev.source !== cur.source || prev.vol === vol) return;
-  $("#osd-fill").style.width = Math.max(0, Math.min(100, vol)) + "%";
-  $("#osd-val").textContent = vol;
-  $("#osd-waves").style.opacity = vol === 0 ? "0" : "1";
-  const osd = $("#osd");
-  osd.classList.add("show");
-  clearTimeout(osdTimer);
-  osdTimer = setTimeout(() => osd.classList.remove("show"), 2500);
+  osdShow(vol === 0 ? "mute" : "vol", vol, vol);
+}
+
+/* Pause/Weiter und Titelsprung. Nicht beim ersten Zustand, nicht beim Quellenwechsel und nicht, wenn ein Titel
+   regulaer zu Ende lief (dann kaeme die Einblendung bei jedem Titel). Webradio: neue Stream-Titel sind kein Sprung. */
+function renderPlayback(n) {
+  const cur = { source: S.source, kind: n.kind, key: n.uri || [n.title, n.artist, n.album].join("|"), state: n.state,
+    pos: S.queue_pos, elapsed: elapsedNow(), duration: n.duration || 0, at: performance.now() };
+  const prev = playLast;
+  playLast = cur;
+  if (!prev || prev.source !== cur.source || prev.kind !== cur.kind || !n.kind) return;
+  if (prev.key !== cur.key) {
+    if (n.kind === "radio" || cur.state !== "play" && cur.state !== "pause") return;
+    // Wie weit war der alte Titel, als der neue kam? Kurz vor dem Ende = regulaerer Wechsel
+    const was = prev.elapsed + (prev.state === "play" ? (cur.at - prev.at) / 1000 : 0);
+    if (prev.duration && was >= prev.duration - 4) return;
+    const back = typeof prev.pos === "number" && typeof cur.pos === "number" && cur.pos < prev.pos;
+    osdShow(back ? "prev" : "next", back ? "Vorheriger Titel" : "Nächster Titel");
+    return;
+  }
+  if (prev.state === "play" && cur.state === "pause") osdShow("pause", "Pause");
+  else if (prev.state === "pause" && cur.state === "play") osdShow("play", "Weiter");
 }
 
 function connect() {
@@ -322,7 +365,7 @@ function connect() {
       ? "Anmeldung nötig – bitte Klangstation im Browser öffnen und anmelden"
       : "Verbindung zur Klangstation wird hergestellt …";
     $("#playing").hidden = true; $("#idle").hidden = false;
-    osdLast = null;
+    osdLast = null; playLast = null;
     setTimeout(connect, ev.code === 4401 ? 15000 : 2000);
   };
   ws.onopen = () => { $("#idle-hint").textContent = ""; };

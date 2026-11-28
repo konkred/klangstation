@@ -111,6 +111,8 @@ class Core:
         self._push_pending = False
         self._takeover_lock = asyncio.Lock()
         self._last_mpd: "tuple[Dict[str, str], Dict[str, str]]" = ({}, {})
+        # Naechster Titel der Warteschlange: (Schluessel aus Playlist-Version und Song-ID, Angaben)
+        self._next_cache: "tuple[tuple, Optional[Dict[str, str]]]" = ((), None)
         # Webradio nach Verbindungsabbruch: {"uri", "until", "next"} solange neu verbunden wird
         self._stream_retry: Optional[Dict[str, Any]] = None
         self._stream_heard: Optional[Dict[str, str]] = None  # zuletzt wirklich laufender Sender (kaputte zaehlen nicht)
@@ -592,6 +594,7 @@ class Core:
             out["volume"] = p.get("volume", -1)
         else:
             out["now"] = self._mpd_now(status, song)
+            out["now"]["next"] = await self._mpd_next(status, out["now"]["kind"])
         self._remember(out["now"])
         return out
 
@@ -727,6 +730,34 @@ class Core:
         if not album:
             return None
         return "/api/art?album=" + urlquote(album) + "&artist=" + urlquote(artist or "")
+
+    async def _mpd_next(self, status: Dict[str, str], kind: str) -> Optional[Dict[str, str]]:
+        """Naechster Titel der Warteschlange fuer „Als Naechstes“ (nur Bibliothek und CD, nicht bei Wiederholen eines Titels)."""
+        nid = status.get("nextsongid")
+        if kind not in ("file", "cd") or not nid or nid == status.get("songid"):
+            return None
+        key = (status.get("playlist"), nid, self.cd.get("album") if kind == "cd" else None)
+        if self._next_cache[0] == key:
+            return self._next_cache[1]
+        try:
+            song = await asyncio.wait_for(self.mpd.dict("playlistid", nid), 2)
+        except (asyncio.TimeoutError, ConnectionError, MPDError):
+            return None
+        uri = song.get("file", "")
+        info: Optional[Dict[str, str]] = None
+        if _media_kind(uri) == "file":
+            info = {"title": song.get("Title") or os.path.splitext(os.path.basename(uri))[0],
+                    "artist": song.get("Artist") or song.get("AlbumArtist", "")}
+        elif _media_kind(uri) == "cd":
+            try:
+                number = int(uri.rstrip("/").rsplit("/", 1)[-1])
+            except ValueError:
+                number = 0
+            track = next((t for t in self.cd.get("tracks", []) if t["number"] == number), {})
+            info = {"title": track.get("title") or f"Titel {number}",
+                    "artist": track.get("artist") or self.cd.get("artist", "")}
+        self._next_cache = (key, info)
+        return info
 
     def _mpd_now(self, status: Dict[str, str], song: Dict[str, str]) -> Dict[str, Any]:
         uri = song.get("file", "")

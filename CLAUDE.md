@@ -255,6 +255,9 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Adresse. Nach dem WLAN-Verbinden meldete dhcpcd am Kabel „08:be:ac:… claims 10.0.0.189“, „10 second defence failed“ und holte
   eine neue Adresse (Gerät unter der alten IP weg; die FRITZ!Box vergab danach dauerhaft .190) → Installer setzt
   `arp_ignore=1`, `arp_announce=2` (`/etc/sysctl.d/90-klangstation.conf`).
+* **Update-Hinweis kurz nach dem Push falsch** („auf dem neuesten Stand“): raw.githubusercontent.com hält Dateien bis zu 5 min
+  im Zwischenspeicher, getrennt je `Accept-Encoding` – httpx (gzip) bekam noch die alte Version, curl schon die neue; `?t=` und
+  `Cache-Control: no-cache` helfen nicht → Abfrage über die GitHub-API (`application/vnd.github.raw`), raw nur als Rückfall (0.2.29).
 * **Port-Probe** vor dem Wechsel mit `SO_REUSEADDR` (wie uvicorn), sonst gilt der alte Port wegen TIME_WAIT als belegt.
 
 ### Installer
@@ -569,3 +572,4 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 **29.11.2026**
 
 * „Zuletzt gehört“ auf dem Ruhebildschirm leer, obwohl die Cover da waren (Kiosk startet mit Fenstergröße 0, siehe Lehren, 0.2.28).
+* „Jetzt nach Updates suchen“ meldete bis zu 5 min nach dem Push noch die alte Version (Zwischenspeicher von GitHub, siehe Lehren, 0.2.29).

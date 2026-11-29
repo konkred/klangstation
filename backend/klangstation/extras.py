@@ -18,6 +18,10 @@ log = logging.getLogger("klangstation.extras")
 
 # ---------------------------------------------------------------- Update-Hinweis
 # Das oeffentliche Repo kennt die neueste Version; es wird nichts ausser der Abfrage selbst uebertragen
+# Zuerst ueber die GitHub-API: raw.githubusercontent.com liefert bis zu 5 min alte Staende aus dem Zwischenspeicher, und zwar
+# je Kodierung getrennt (gzip-Anfragen sahen kurz nach einem Push noch die alte Version). Die API ist immer aktuell, erlaubt
+# aber nur 60 Abfragen pro Stunde und Adresse - dann der Rueckfall auf raw.
+UPDATE_API = "https://api.github.com/repos/konkred/klangstation/contents/backend/klangstation/config.py?ref=main"
 UPDATE_URL = "https://raw.githubusercontent.com/konkred/klangstation/main/backend/klangstation/config.py"
 UPDATE_EVERY = 24 * 3600
 _VERSION_LINE = re.compile(r'^VERSION = "(\d+(?:\.\d+)*)"', re.M)
@@ -42,8 +46,13 @@ class UpdateCheck:
     async def check(self) -> Dict[str, Any]:
         try:
             async with httpx.AsyncClient(timeout=15) as client:
-                res = await client.get(UPDATE_URL)
-            res.raise_for_status()
+                try:
+                    res = await client.get(UPDATE_API, headers={"Accept": "application/vnd.github.raw"})
+                    res.raise_for_status()
+                except httpx.HTTPError as exc:
+                    log.info("GitHub-API nicht nutzbar (%s), nehme raw.githubusercontent.com", str(exc).splitlines()[0])
+                    res = await client.get(UPDATE_URL)
+                    res.raise_for_status()
             m = _VERSION_LINE.search(res.text)
             if not m:
                 raise ValueError("keine Versionsangabe gefunden")

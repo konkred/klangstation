@@ -344,8 +344,6 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Thin Client:** Bluetooth geht dort nicht (kein Adapter).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
   Klangstations eigene Quellen geben sich das Gerät gegenseitig frei; ohne Desktop kommt der Fall praktisch nicht vor.
-* **Radio (0.2.31) mit echter Wiedergabe:** Senderlogo und „Davor lief“ nur mit gestelltem Zustand im Browser geprüft (Spotify
-  lief); an der Wiedergabe selbst: Logo-Adresse und Titel im Zustand, Logo nach dem Abspielen gemerkt.
 * **Vertauschte MusicBrainz-Anfragen (0.2.30):** behoben über die AirPlay-Metadaten (siehe Lehren); mit iPhone noch nicht geprüft
   (Spotify → AirPlay und Titelsprünge, Protokoll auf `MusicBrainz-Anfrage` mit fremden Paaren durchsehen).
 * **iPhone-Cover über AirPlay abgeschnitten** (shairport-sync 4.3.7 aus Debian, siehe Lehren): evtl. mit neuerer shairport-sync
@@ -527,6 +525,9 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Abspielen gemerkt. `/tv` mit Logo, Anfangsbuchstaben, kleinem Favicon, „Davor lief“ und REC in allen sieben Themes bei
   1920×1080, 1280×720, 1024×768, 800×600 und 390×844 ohne Überlauf (gestellter Zustand). Dabei behoben: lange Sendernamen im
   Abzeichen sprengten hochkant die Spalte (Winamp) bzw. wurden dreizeilig (Luna), Fortschrittsbalken in Luna zu breit.
+  Mit echtem Sender (SWR3, stumm: `setvol 0`, `Speaker` aus, nach dem Trennen von Spotify): Logo auf `/tv`, Titel aus ICY,
+  nach zwei Titelwechseln „Davor lief“ mit beiden Titeln, Eintrag unter „Zuletzt gehört“ mit Logo vom Gerät; Aufnahme desselben
+  Senders während der Wiedergabe: REC oben rechts, Wiedergabe läuft weiter (15,2 s in 15 s).
 * Update-Knopf echt (29.11., vom Nutzer in der Oberfläche gedrückt): 0.2.27 → 0.2.29 über GitHub in 29 s, EXIT 0, alle Dienste und
   Kiosk laufen, keine Warnungen.
 

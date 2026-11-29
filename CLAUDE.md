@@ -184,6 +184,10 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Quelle gmediarender neu starten, sobald UPnP einen Titel geladen hat (`uri`), nicht nur beim Spielen.
 * **AirPlay vom iPhone: shairport-sync meldet bei Pause und Titelwechsel „Wiedergabe zu Ende“**, ~2 s später wieder „Start“ → sofort auf Leerlauf zu
   schalten ließ den pausierten MPD-Titel samt Cover aufblitzen; Klangstation wartet 5 s (`AIRPLAY_STOP_GRACE`).
+* **AirPlay-Titeldaten kommen einzeln** (zwischen `mdst` und `mden` je ein Item für Titel, Interpret, Album): Sie landeten sofort in
+  `meta`, jeder andere Abruf von `state()` (Verlauf „Zuletzt“, Cover-Adresse) sah das neue Album neben dem alten Interpreten
+  („Results May Vary – The Who“) → MusicBrainz-Anfragen mit falschen Paaren, Drosselung. Felder je Block sammeln und bei `mden` auf
+  einmal übernehmen; neuer RTP-Zeitstempel = neuer Titel, fehlende Felder fallen weg (0.2.30).
 * **iPhone-Cover über shairport-sync 4.3.7 abgeschnitten** (Puffer 180224 Bytes, nur teilweise gefüllt) → wird verworfen,
   Cover über MusicBrainz; die Größe steht im Log („AirPlay-Cover unvollstaendig“).
 * Beendet sich ein Dienst unerwartet, schreibt `daemons.py` seine letzten Zeilen ins Journal.
@@ -316,13 +320,11 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   großer Bibliothek (Dauer von `sort -Last-Modified`); Obergrenze bei UPnP/Bluetooth; eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit
   Kabel testen); Bluetooth mit iPhone (eingebaut); UPnP; Webradio-Netzausfall; Spotify/AirPlay nach dem Neuaufsetzen erneut; Update-Knopf
   und Sicherung (vor dem Neuaufsetzen: Sicherung vom alten Pi ziehen).
-* **Thin Client:** Equalizer mit 7.1 an echter Karte (USB-Karte CM106 des Nutzers). Bluetooth geht dort nicht (kein Adapter).
+* **Thin Client:** Bluetooth geht dort nicht (kein Adapter).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
   Klangstations eigene Quellen geben sich das Gerät gegenseitig frei; ohne Desktop kommt der Fall praktisch nicht vor.
-* **MusicBrainz-Anfragen mit vertauschten Daten** (zurückgestellt am 25.11.): Interpret des einen und Album des anderen Titels,
-  z. B. „Mark Morrison – Dutty Rock (20th Anniversary)“, „Destiny's Child – Dutty Rock“ beim Wechsel Spotify → AirPlay und bei
-  Titelsprüngen. Verbrauchen das Kontingent, MusicBrainz drosselt dann (503, 5 min Pause) und echte Cover fehlen. Quelle suchen
-  (Metadaten von AirPlay/Spotify während des Wechsels, Verlauf „Zuletzt“?) und nur zusammengehörige Paare anfragen.
+* **Vertauschte MusicBrainz-Anfragen (0.2.30):** behoben über die AirPlay-Metadaten (siehe Lehren); mit iPhone noch nicht geprüft
+  (Spotify → AirPlay und Titelsprünge, Protokoll auf `MusicBrainz-Anfrage` mit fremden Paaren durchsehen).
 * **iPhone-Cover über AirPlay abgeschnitten** (shairport-sync 4.3.7 aus Debian, siehe Lehren): evtl. mit neuerer shairport-sync
   prüfen; bis dahin MusicBrainz.
 * Mit Ton im Alltag (Nutzer): echter Wecker über Nacht mit Radiosender; Radio im Sperrbildschirm; Hochladen vom iPhone und
@@ -489,6 +491,10 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Erzeugen/Löschen in der Oberfläche; am Gerät dafür kein Passwort gesetzt. Update-Knopf: mit lokaler Quelle 31 s, Seite lädt
   danach neu; über GitHub (`main`, damals 0.2.25) 2 min, danach 0.2.26 wieder eingespielt; zweites Update während eines laufenden
   abgelehnt, fremder Benutzer am Socket abgelehnt, unbekannte Aktion abgelehnt.
+* Equalizer mit 7.1 an echter Karte (USB-Karte CM106 des Nutzers, ICUSBAUDIO7D, 29.11., stumm: `setvol 0`, `Speaker` aus): MPD spielt
+  über `ks_eq` → `equal` → `ks_surround` → Karte, im Gerät `S16_LE`, 8 Kanäle, 44,1 kHz, `RUNNING`, MPD hält die Karte, kein Fehler.
+  Dieselbe Kette mit Datei statt Karte (Datei-Plugin schreibt `FLOAT_LE`, der WAV-Kopf behauptet Ganzzahl): alle acht Kanäle gleich,
+  1 kHz −3,5/+7,4 dB, 63 Hz −3,3 dB, 16 kHz −4,8 dB bei Band −12/+12, 1 kHz bei 16 kHz −12 unverändert (−0,1 dB). Danach alles zurück.
 * Update-Knopf echt (29.11., vom Nutzer in der Oberfläche gedrückt): 0.2.27 → 0.2.29 über GitHub in 29 s, EXIT 0, alle Dienste und
   Kiosk laufen, keine Warnungen.
 
@@ -575,3 +581,4 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 
 * „Zuletzt gehört“ auf dem Ruhebildschirm leer, obwohl die Cover da waren (Kiosk startet mit Fenstergröße 0, siehe Lehren, 0.2.28).
 * „Jetzt nach Updates suchen“ meldete bis zu 5 min nach dem Push noch die alte Version (Zwischenspeicher von GitHub, siehe Lehren, 0.2.29).
+* MusicBrainz-Anfragen mit vertauschten Paaren (Album des neuen, Interpret des alten AirPlay-Titels) → Block-weise übernehmen (0.2.30).

@@ -74,9 +74,12 @@ class MetadataReader:
         self.pic_rtp: Optional[str] = None
         self.cover_rtp: Optional[str] = None
         self.trace: "collections.deque[str]" = collections.deque(maxlen=40)
-        # Zwischen mdst und mden kommen Titel, Interpret und Album einzeln - erst danach anzeigen,
-        # sonst steht kurz das neue Album neben dem alten Titel
+        # Zwischen mdst und mden kommen Titel, Interpret und Album einzeln - erst bei mden gemeinsam
+        # uebernehmen. Sonst sah jeder andere Abruf des Zustands (Verlauf, Cover ueber MusicBrainz) kurz das
+        # neue Album neben dem alten Interpreten ("Results May Vary" von The Who)
         self._in_block = False
+        self._block: Dict[str, str] = {}
+        self._block_rtp: Optional[str] = None  # RTP-Zeitstempel des zuletzt uebernommenen Blocks
         self._tasks: "set[asyncio.Task]" = set()
 
     def ensure_pipe(self) -> None:
@@ -92,6 +95,23 @@ class MetadataReader:
         self.meta = kept
         self.cover = b""
         self.meta_rtp = self.pic_rtp = self.cover_rtp = None
+        self._in_block = False
+        self._block = {}
+        self._block_rtp = None
+
+    def _commit_block(self) -> None:
+        """Titeldaten eines mdst/mden-Blocks auf einmal uebernehmen. Neuer Titel (anderer RTP-Zeitstempel, ohne
+        Zeitstempel: Block mit Titel): Felder, die der Block nicht mitbringt, gehoeren zum alten und fallen weg
+        (kein altes Album zum neuen Interpreten). Weitere Bloecke zum selben Titel ergaenzen nur."""
+        block, self._block = self._block, {}
+        if not block:
+            return
+        new = self.meta_rtp != self._block_rtp if self.meta_rtp else "title" in block
+        self._block_rtp = self.meta_rtp
+        if new:
+            for field in ("title", "artist", "album"):
+                self.meta.pop(field, None)
+        self.meta.update(block)
 
     async def _lookup_name(self, ip: str) -> None:
         host = await _host_name(ip)
@@ -164,13 +184,18 @@ class MetadataReader:
                 if field == "artist":
                     # Apple Music haengt z. B. " • Video verfügbar" an den Interpreten
                     value = _SUFFIX.sub("", value)
-                self.meta[field] = value
-                changed = True
+                if self._in_block:
+                    self._block[field] = value
+                else:
+                    self.meta[field] = value
+                    changed = True
             elif (kind, code) == ("ssnc", "mdst"):
                 self.meta_rtp = data.decode("ascii", "replace").strip() or None
                 self._in_block = True
+                self._block = {}
             elif (kind, code) == ("ssnc", "mden"):
                 self._in_block = False
+                self._commit_block()
                 changed = True
             elif (kind, code) == ("ssnc", "pcst"):
                 self.pic_rtp = data.decode("ascii", "replace").strip() or None
@@ -228,7 +253,6 @@ class MetadataReader:
                         task.add_done_callback(self._tasks.discard)
             elif (kind, code) == ("ssnc", "pend"):
                 self.reset(keep_client=True)
-                self._in_block = False
                 changed = True
         if changed and not self._in_block:
             await self.on_update(self.meta)

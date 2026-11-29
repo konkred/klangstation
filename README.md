@@ -107,7 +107,7 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | CEC | | | |
 | Schlummer-Timer, Wecker | | ✓ | ✓ |
 | Musik hochladen | | ✓ | |
-| Equalizer, Lautstärke angleichen, Überblenden | | ✓ | ✓ (ohne Equalizer) |
+| Equalizer (auch 7.1 an USB-Karte), Lautstärke angleichen, Überblenden | | ✓ | ✓ (ohne Equalizer) |
 | Sperrbildschirm, Home-Bildschirm-App (iPhone) | | ✓ | |
 | Erscheinungsbilder | | ✓ | |
 | Laptop: Deckel, Bildschirm am Fernseher | | | ✓ |

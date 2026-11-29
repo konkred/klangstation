@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.30"
+VERSION = "0.2.31"
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -100,6 +100,7 @@ DEFAULTS: Dict[str, Any] = {
     "tv_history": True,          # Ruhebildschirm: zuletzt gehoerte Cover
     "weather_place": "",         # Ruhebildschirm: Wetter fuer diesen Ort (leer = aus)
     "alarms": [],                # Wecker (siehe timers.py)
+    "recordings": [],            # geplante Radio-Aufnahmen (siehe recorder.py)
     "rip_target": "local",       # Ziel beim CD-Rippen: "local" oder Ordnername eines USB-Datentraegers
     "rip_eject": True,           # CD nach dem Rippen auswerfen
 }
@@ -154,6 +155,7 @@ _VALIDATORS = {
     "tv_history": lambda v: isinstance(v, bool),
     "weather_place": lambda v: isinstance(v, str) and len(v) <= 80,
     "alarms": lambda v: isinstance(v, list) and len(v) <= 10 and all(isinstance(a, dict) for a in v),
+    "recordings": lambda v: isinstance(v, list) and len(v) <= 20 and all(isinstance(r, dict) for r in v),
     "rip_target": lambda v: isinstance(v, str) and 0 < len(v) <= 64,
     "rip_eject": lambda v: isinstance(v, bool),
 }

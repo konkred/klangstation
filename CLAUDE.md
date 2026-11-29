@@ -23,7 +23,7 @@ was nicht im Code steht: Absprachen, Testgeräte, Arbeitsweise, Lehren aus der F
 ### Aufbau
 
 * `backend/klangstation/` – App. `core.py` ist die Zentrale (Quellen, Ausgabe, CD, Rippen, Freigaben, Wächter),
-  `main.py` die HTTP-/WebSocket-Routen, `audio.py` ALSA-Erkennung und Konfigurationen für mpd/shairport/
+  `main.py` die HTTP-/WebSocket-Routen, `recorder.py` Radio-Aufnahmen, `logos.py` Senderlogos (Zwischenspeicher), `audio.py` ALSA-Erkennung und Konfigurationen für mpd/shairport/
   librespot/gmediarender/bluealsa-aplay, `network.py` Netzwerk (liest per nmcli/ip/ss), `lyrics.py` Liedtexte (`.lrc`, LRCLIB), `timers.py` Schlummer-Timer und
   Wecker, `weather.py` Wetter für den Ruhebildschirm (Open-Meteo), `sysinfo.py` Hardware und OS für Optionen › Info.
 * `web/` – Oberfläche (`index.html`, `js/app.js`, `css/style.css`) und „Läuft gerade“ unter `/tv` (`tv.html`,
@@ -91,13 +91,20 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * Sperrt die Blackhole-Route den Rechner, von dem aus per SSH gearbeitet wird (NFS auf dem Laptop), den Test
   per `sudo setsid nohup …` losgelöst starten und das Protokoll danach lesen.
 * **Netzausfall:** `ip route add blackhole <IP>` (Radio: alle IPs des Stream-Hosts plus die verbundene aus `ss`;
-  Synology: `<IP>/32`), im `finally` wieder entfernen.
+  Synology: `<IP>/32`), im `finally` wieder entfernen. Die Sperrroute hält nur ausgehende Pakete auf: Ein Sender schickt
+  weiter, bis sein Sendefenster voll ist (bei 192 kbit/s > 25 s). Für einen echten Ausfall bei der Radio-Aufnahme in beide
+  Richtungen sperren (`nft` Tabelle `inet kstest`, `ip6 saddr`/`daddr`), und zwar die Gegenstelle aus `ss -tnpi` mit den
+  meisten `bytes_received` – Stream-Adressen leiten oft auf ein CDN weiter, die IPs aus `getent` treffen dann nicht.
 * **Mit Lautstärke, aber ohne Ton** (z. B. Ausblenden prüfen): MPD hat einen Software-Mixer, also die
   HDMI-Schalter per `amixer -c 0 sset IEC958,<n> off` stumm schalten und danach wieder `on`.
   `disableoutput` taugt nicht – dann spielt MPD gar nicht („All audio outputs are disabled“).
 * **Stopp per API nur mit POST** (`/api/player/stop`, GET gibt 404). Am 25.11. lief deshalb nach einem Test ~22 s Rauschen hörbar
   über den Monitor: Das Aufräumen stoppte nicht und schaltete `IEC958` danach wieder ein. `iec("on")` in `t_vol.py` stoppt jetzt
   vorher selbst und lässt stumm, solange MPD spielt. Erst wieder hörbar machen, wenn sicher nichts mehr spielt.
+* **Stumm heißt auch: nichts stumm schalten, was der Nutzer gerade hört.** Am 29.11. lief Spotify vom iPhone, ein Radiotest
+  übernahm per `/api/radio/play` und schaltete die CM106 (`Speaker`) für ~20 s stumm. Vor jedem Test mit Wiedergabe in
+  einem eigenen Schritt `/api/state` prüfen; spielt etwas, nur Tests ohne Ausgabe (Aufnahme, API) oder gestellter Zustand
+  im Browser (`render` ersetzen, `S` setzen, siehe Erscheinungsbilder 0.2.31).
 * **Belegter Ausgang (stumm):** MPD per `setvol 0`, dann `pw-cat -p --target <node.name> --volume 0 <wav>`. Eine Zahl als Ziel ignoriert
   pw-cat und nimmt den Standardausgang → per `/proc/asound/card<n>/pcm0p/sub0/status` prüfen, wer das Gerät hält.
 * **USB abziehen:** `echo 0 > /sys/bus/usb/devices/<port>/authorized` (wieder 1 = anstecken).
@@ -194,6 +201,20 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * **Bluetooth-Position nach dem Springen:** Das iPhone schickt beim Springen im Titel nichts über AVRCP (btmon: nur der
   Audiostrom), BlueZ meldet `Position` nur beim Statuswechsel (z. B. auf „playing“), eine Nachfrage gibt die D-Bus-API nicht
   her → Zeit und Liedtext laufen von der alten Stelle weiter; in der README als Grenze vermerkt.
+
+### Webradio: Aufnahme und Logos
+
+* **Aufnahme ohne `Icy-MetaData`-Kopf:** sonst stehen die Titelangaben des Senders alle paar KB mitten in den Audiodaten.
+  Während der Aufnahme `.part` (MPD kennt die Endung nicht), Ordner erst mit den ersten Daten anlegen, sonst bleiben bei
+  HLS/404 leere Senderordner in der Bibliothek. MP3/AAC bekommen einen eigenen ID3v2.3-Kopf (MPD liest ihn auch bei ADTS).
+* **Sender schicken beim Verbinden einen Vorrat** (80s80s ~20 s auf einmal): Eine 30-s-Aufnahme ist 49 s lang – kein Fehler.
+* **Funktionen, die per `asyncio.to_thread` laufen, dürfen kein `_spawn` aufrufen** („no running event loop“, Antwort 500,
+  obwohl die Datei schon gelöscht war) → Einlesen danach in der Route starten.
+* **Senderlogos über den eigenen Zwischenspeicher** (`/api/art/station`): Adressen aus radio-browser.info sind fremde Daten →
+  nur öffentliche IPs abfragen (auch nach Weiterleitung), höchstens 512 KB, Bildtyp prüfen; SVG mit
+  `Content-Security-Policy: default-src 'none'` ausliefern. „Kein Logo“ einen Tag merken, aber neu suchen, sobald eine
+  Logo-Adresse bekannt wird (erst beim Abspielen gemerkt – sonst blieb das Logo nach dem ersten Fehlschlag einen Tag weg).
+* **„Davor lief“ nur mit „Interpret - Titel“:** Viele Sender schicken anfangs eine Kennung („80s80s Digital Web“) oder Werbung.
 
 ### Kiosk und Oberfläche
 
@@ -323,6 +344,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Thin Client:** Bluetooth geht dort nicht (kein Adapter).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
   Klangstations eigene Quellen geben sich das Gerät gegenseitig frei; ohne Desktop kommt der Fall praktisch nicht vor.
+* **Radio (0.2.31) mit echter Wiedergabe:** Senderlogo und „Davor lief“ nur mit gestelltem Zustand im Browser geprüft (Spotify
+  lief); an der Wiedergabe selbst: Logo-Adresse und Titel im Zustand, Logo nach dem Abspielen gemerkt.
 * **Vertauschte MusicBrainz-Anfragen (0.2.30):** behoben über die AirPlay-Metadaten (siehe Lehren); mit iPhone noch nicht geprüft
   (Spotify → AirPlay und Titelsprünge, Protokoll auf `MusicBrainz-Anfrage` mit fremden Paaren durchsehen).
 * **iPhone-Cover über AirPlay abgeschnitten** (shairport-sync 4.3.7 aus Debian, siehe Lehren): evtl. mit neuerer shairport-sync
@@ -495,6 +518,15 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   über `ks_eq` → `equal` → `ks_surround` → Karte, im Gerät `S16_LE`, 8 Kanäle, 44,1 kHz, `RUNNING`, MPD hält die Karte, kein Fehler.
   Dieselbe Kette mit Datei statt Karte (Datei-Plugin schreibt `FLOAT_LE`, der WAV-Kopf behauptet Ganzzahl): alle acht Kanäle gleich,
   1 kHz −3,5/+7,4 dB, 63 Hz −3,3 dB, 16 kHz −4,8 dB bei Band −12/+12, 1 kHz bei 16 kHz −12 unverändert (−0,1 dB). Danach alles zurück.
+* Radio aufnehmen (0.2.31, 29.11., ohne Ton – eigene Verbindung, keine Ausgabe): MP3 (80s80s, 192 kbit/s) mit ID3-Kopf, MPD liest
+  Titel/Interpret/Album; AAC (DLF) mit ID3 ebenso (122 s); Ausfall in beide Richtungen per nft → nach 30 s `ReadTimeout`, 5 s
+  später über einen anderen CDN-Server weiter in derselben Datei; geplante einmalige Aufnahme startet zur Minute (4 s danach)
+  und schaltet sich aus; drei gleichzeitig, vierte abgelehnt; HLS, PLS auf HLS, Webseite, HTTP 404 mit klarer Meldung, ohne
+  leere Ordner; ungültige Adresse/Dauer 400; Löschen nur unter Radioaufnahmen. Senderlogos: 9 von 12 beliebten DE-Sendern
+  über den Zwischenspeicher (zweiter Abruf 0 ms), fehlende: Sender noch unbekannt bzw. Logo beim Sender 404; Logo nach dem
+  Abspielen gemerkt. `/tv` mit Logo, Anfangsbuchstaben, kleinem Favicon, „Davor lief“ und REC in allen sieben Themes bei
+  1920×1080, 1280×720, 1024×768, 800×600 und 390×844 ohne Überlauf (gestellter Zustand). Dabei behoben: lange Sendernamen im
+  Abzeichen sprengten hochkant die Spalte (Winamp) bzw. wurden dreizeilig (Luna), Fortschrittsbalken in Luna zu breit.
 * Update-Knopf echt (29.11., vom Nutzer in der Oberfläche gedrückt): 0.2.27 → 0.2.29 über GitHub in 29 s, EXIT 0, alle Dienste und
   Kiosk laufen, keine Warnungen.
 

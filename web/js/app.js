@@ -171,7 +171,11 @@ function setArt(img, fallback, url) {
   // (MusicBrainz braucht bei Drosselung bis zu ~30 s)
   img.hidden = true; fallback.hidden = false;
   if (!url) return;
-  img.onload = () => { if (lastArt === url) { img.hidden = false; fallback.hidden = true; } };
+  img.onload = () => {
+    if (lastArt !== url) return;
+    img.parentElement.classList.toggle("small-logo", img.naturalWidth > 0 && img.naturalWidth < 128);
+    img.hidden = false; fallback.hidden = true;
+  };
   img.onerror = () => { if (lastArt === url) { img.hidden = true; fallback.hidden = false; } };
   img.referrerPolicy = "no-referrer";
   img.src = url;
@@ -203,6 +207,8 @@ function render() {
   scrollText($("#np-artist"), n.artist || "");
   scrollText($("#np-album"), n.album || "");
   $("#np-format").textContent = audioFormat(n);
+  $("#np-art").parentElement.classList.toggle("logo", n.kind === "radio");
+  recStateChanged();
   setArt($("#np-art"), $("#np-fallback"), n.art || null);
 
   // Transport
@@ -735,6 +741,7 @@ async function renderRadio() {
   loadCountries();
   if (radio.country === null) radio.country = settings.radio_country || "";
   const country = radio.country || "";
+  if (radio.tab === "recordings" && radio.q.length < 2) { crumbs.textContent = ""; return renderRecordings(body); }
   try {
     if (radio.q.length >= 2) {
       crumbs.textContent = `Suche nach „${radio.q}“`;
@@ -765,13 +772,13 @@ async function renderRadio() {
     return;
   }
   body.innerHTML = radio.list.length ? `<table class="grid"><thead><tr><th class="ico"></th><th>Sender</th>
-      <th class="hide-m">Land</th><th class="hide-m" style="width:120px">Format</th><th class="act act3"></th></tr></thead><tbody>
+      <th class="hide-m">Land</th><th class="hide-m" style="width:120px">Format</th><th class="act act4"></th></tr></thead><tbody>
     ${radio.list.map((st, i) => `<tr data-i="${i}">
       <td class="ico">${st.favicon ? `<img loading="lazy" referrerpolicy="no-referrer" src="${esc(st.favicon)}" alt="" onerror="this.outerHTML='<svg><use href=&quot;#i-radio&quot;/></svg>'">` : ICON("radio")}</td>
       <td title="${esc(st.name)}">${esc(st.name)}</td>
       <td class="hide-m">${esc(st.country || st.countrycode || "")}</td>
       <td class="hide-m">${esc([st.codec, st.bitrate ? st.bitrate + " kbit/s" : ""].filter(Boolean).join(" · "))}</td>
-      <td class="act act3"><button class="rowbtn ${isFav(st) ? "fav" : ""}" data-fav title="Favorit">${ICON("star")}</button><button class="rowbtn" data-pl title="Zu einer gespeicherten Wiedergabeliste …">${ICON("list")}</button><button class="rowbtn" data-play title="Abspielen">${ICON("play")}</button></td>
+      <td class="act act4"><button class="rowbtn rec-btn" data-rec title="Aufnehmen …">${ICON("rec")}</button><button class="rowbtn ${isFav(st) ? "fav" : ""}" data-fav title="Favorit">${ICON("star")}</button><button class="rowbtn" data-pl title="Zu einer gespeicherten Wiedergabeliste …">${ICON("list")}</button><button class="rowbtn" data-play title="Abspielen">${ICON("play")}</button></td>
     </tr>`).join("")}</tbody></table>` : '<div class="empty">Keine Sender gefunden.</div>';
   body.onclick = async (ev) => {
     const tr = ev.target.closest("tr[data-i]");
@@ -781,6 +788,12 @@ async function renderRadio() {
       settings.radio_favorites = await post("/api/radio/favorites", Object.assign({}, st, { favorite: !isFav(st) }));
       if (radio.tab === "favorites" && !radio.q) renderRadio();
       else ev.target.closest("[data-fav]").classList.toggle("fav", isFav(st));
+    } else if (ev.target.closest("[data-rec]")) {
+      recPick = st;
+      radio.q = ""; $("#radio-search").value = "";
+      $$("#radio-tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === "recordings"));
+      radio.tab = "recordings";
+      renderRadio();
     } else if (ev.target.closest("[data-pl]")) {
       pickPlaylist([st.url], [st]);
     } else if (ev.target.closest("[data-play]")) {
@@ -788,6 +801,138 @@ async function renderRadio() {
     }
   };
   body.ondblclick = (ev) => { const tr = ev.target.closest("tr[data-i]"); if (tr) playStation(radio.list[+tr.dataset.i]); };
+}
+
+/* ---------------------------------------------------------- Radio-Aufnahmen */
+const REC_MINUTES = [15, 30, 60, 90, 120, 180, 240, 360];
+const REC_STATE = { connecting: "verbindet …", recording: "nimmt auf", reconnecting: "Verbindung unterbrochen – neuer Versuch …" };
+let recPick = null;     // Sender aus der Liste („Aufnehmen …“)
+let recData = null;     // GET /api/recordings
+let recTimer = null;
+const fmtMin = (m) => m >= 60 ? (m % 60 ? (m / 60).toLocaleString("de-DE") : m / 60) + " h" : m + " min";
+const fmtMB = (b) => (b / 1048576).toLocaleString("de-DE", { maximumFractionDigits: b < 10485760 ? 1 : 0 }) + " MB";
+const hhmm = (ts) => { const d = new Date(ts * 1000); return d.getHours() + ":" + String(d.getMinutes()).padStart(2, "0"); };
+
+// Sender zur Auswahl: aus der Liste gewaehlter, gerade laufender, Favoriten (ohne doppelte)
+function recStations() {
+  const out = [], seen = new Set();
+  const add = (st) => { if (st && st.url && !seen.has(st.url)) { seen.add(st.url); out.push(st); } };
+  add(recPick);
+  const n = (S && S.now) || {};
+  if (n.kind === "radio" && n.uri) add({ url: n.uri, name: (n.extra || "").split(" · ")[0] || n.uri });
+  favs().forEach(add);
+  return out;
+}
+
+async function renderRecordings(body) {
+  clearTimeout(recTimer);
+  try { recData = await api("/api/recordings", { quiet: true }); } catch (e) { recData = recData || { plans: [], files: [], active: [] }; }
+  if (radio.tab !== "recordings" || document.body.dataset.view !== "radio" || radio.q.length >= 2) return;
+  const stations = recStations();
+  const keep = body.querySelector("#rec-form") ? {
+    st: $("#rec-station").value, when: $("#rec-when").value, time: $("#rec-time").value, min: $("#rec-min").value,
+    days: $$("#rec-days button.on").map((b) => +b.dataset.d) } : null;
+  const active = recData.active || [], plans = recData.plans || [], files = recData.files || [];
+  const last = recData.last;
+  body.innerHTML = `<div class="rec-view">
+    <form class="alarm-form rec-form" id="rec-form" autocomplete="off">
+      <label class="field">Sender<select id="rec-station">${stations.length ? stations.map((st, i) => `<option value="${i}">${esc(st.name || st.url)}</option>`).join("")
+        : '<option value="">– keine Favoriten –</option>'}</select></label>
+      <label class="field">Dauer<select id="rec-min">${REC_MINUTES.map((m) => `<option value="${m}"${m === 60 ? " selected" : ""}>${fmtMin(m)}</option>`).join("")}</select></label>
+      <label class="field">Start<select id="rec-when"><option value="now">Sofort</option><option value="time">Zu einer Uhrzeit</option></select></label>
+      <label class="field rec-at">Uhrzeit<input type="time" id="rec-time" value="20:00"></label>
+      <div class="field rec-at rec-days-field">Tage <small class="hint">(keiner = einmalig)</small><div class="days" id="rec-days">${DAY_NAMES.map((d, i) => `<button type="button" data-d="${i}">${d}</button>`).join("")}</div></div>
+      <div class="alarm-buttons"><button type="submit" class="btn primary" id="rec-go"${stations.length ? "" : " disabled"}>${ICON("rec")} Aufnahme starten</button></div>
+    </form>
+    ${stations.length ? "" : '<p class="hint">Zur Auswahl stehen deine Favoriten und der laufende Sender. Andere Sender nimmst du über den Knopf ● in „Beliebt“, „Genres“ oder der Suche auf.</p>'}
+    ${last && last.error && Date.now() / 1000 - last.at < 3600 ? `<p class="rec-msg err">Aufnahme „${esc(last.name)}“: ${esc(last.error)}</p>` : ""}
+    <h4 class="subhead">Läuft gerade</h4>
+    ${active.length ? `<div class="alarm-list">${active.map((r) => `<div class="alarm rec-item" data-id="${esc(r.id)}">
+        <span class="rec-dot${r.state === "recording" ? "" : " wait"}"></span>
+        <span class="al-info"><b>${esc(r.name)}</b><small>${esc(REC_STATE[r.state] || r.state)} · seit ${hhmm(r.started)} bis ${hhmm(r.until)} · ${fmtMB(r.bytes)}${r.reconnects ? " · " + r.reconnects + "× neu verbunden" : ""}</small></span>
+        <button type="button" class="mini" data-rec-stop>Beenden</button></div>`).join("")}</div>` : '<p class="hint">Keine Aufnahme.</p>'}
+    <h4 class="subhead">Geplant</h4>
+    ${plans.length ? `<div class="alarm-list">${plans.map((p) => `<div class="alarm${p.enabled ? "" : " off"}" data-id="${esc(p.id)}">
+        <label class="switch" title="Ein/aus"><input type="checkbox" data-plan="toggle"${p.enabled ? " checked" : ""}></label>
+        <b class="al-time">${esc(p.time)}</b>
+        <span class="al-info">${esc(alarmDays(p))} · ${esc(p.station.name || "Webradio")}<small>${fmtMin(p.minutes)}</small></span>
+        <button type="button" class="mini" data-plan="delete" title="Löschen">${ICON("x")}</button></div>`).join("")}</div>` : '<p class="hint">Nichts geplant.</p>'}
+    <h4 class="subhead">Aufnahmen <small class="hint">(in der Bibliothek unter Lokal › Radioaufnahmen)</small></h4>
+    ${files.length ? `<table class="grid"><tbody>${files.map((f, i) => `<tr data-f="${i}">
+        <td title="${esc(f.name)}">${esc(f.name)}</td><td class="hide-m" style="width:90px">${fmtMB(f.size)}</td>
+        <td class="act act3"><button class="rowbtn" data-fdel title="Löschen">${ICON("trash")}</button><button class="rowbtn" data-fadd title="An die Wiedergabeliste anhängen">${ICON("plus")}</button><button class="rowbtn" data-fplay title="Abspielen">${ICON("play")}</button></td></tr>`).join("")}</tbody></table>`
+      : '<p class="hint">Noch keine Aufnahmen.</p>'}
+    <p class="hint">Die Aufnahme speichert den Stream so, wie der Sender ihn schickt (meist MP3 oder AAC), über eine eigene Verbindung – die Wiedergabe läuft ungestört weiter. Bricht die Verbindung ab, setzt sie bis zum Ende der Zeit wieder ein.</p>
+  </div>`;
+  const showAt = () => $$(".rec-at").forEach((el) => { el.hidden = $("#rec-when").value !== "time"; });
+  if (keep) {
+    if (keep.st && keep.st < stations.length) $("#rec-station").value = keep.st;
+    $("#rec-when").value = keep.when; $("#rec-time").value = keep.time; $("#rec-min").value = keep.min;
+    $$("#rec-days button").forEach((b) => b.classList.toggle("on", keep.days.includes(+b.dataset.d)));
+  }
+  showAt();
+  $("#rec-when").onchange = showAt;
+  $("#rec-days").onclick = (ev) => { const b = ev.target.closest("button"); if (b) b.classList.toggle("on"); };
+  $("#rec-form").onsubmit = async (ev) => {
+    ev.preventDefault();
+    const st = stations[+$("#rec-station").value];
+    if (!st) return;
+    const station = { url: st.url, name: st.name, uuid: st.uuid || "", favicon: st.favicon || "", codec: st.codec || "" };
+    const minutes = +$("#rec-min").value;
+    try {
+      if ($("#rec-when").value === "now") {
+        await post("/api/recordings/start", { station, minutes });
+        toast("Aufnahme läuft: " + st.name);
+      } else {
+        const days = $$("#rec-days button.on").map((b) => +b.dataset.d);
+        await post("/api/recordings/save", { station, minutes, time: $("#rec-time").value, days });
+        toast("Aufnahme geplant: " + st.name + " um " + $("#rec-time").value);
+        $("#rec-when").value = "now";
+      }
+      recPick = null;
+      renderRecordings(body);
+    } catch (e) { /* Meldung kam schon */ }
+  };
+  body.onclick = async (ev) => {
+    const item = ev.target.closest("[data-id]"), row = ev.target.closest("tr[data-f]");
+    try {
+      if (ev.target.closest("[data-rec-stop]")) {
+        await post("/api/recordings/stop", { id: item.dataset.id });
+        setTimeout(() => renderRecordings(body), 500);
+      } else if (ev.target.closest("[data-plan]")) {
+        const act = ev.target.closest("[data-plan]").dataset.plan;
+        if (act === "delete" && !confirm("Geplante Aufnahme löschen?")) return;
+        await post("/api/recordings/" + act, { id: item.dataset.id });
+        renderRecordings(body);
+      } else if (row) {
+        const f = files[+row.dataset.f];
+        if (ev.target.closest("[data-fplay]")) post("/api/queue/add", { uris: [f.uri], mode: "play" });
+        else if (ev.target.closest("[data-fadd]")) { await post("/api/queue/add", { uris: [f.uri] }); toast("Angehängt: " + f.name); }
+        else if (ev.target.closest("[data-fdel]")) {
+          if (!confirm(`Aufnahme „${f.name}“ löschen?`)) return;
+          await post("/api/recordings/delete-file", { uri: f.uri });
+          renderRecordings(body);
+        }
+      }
+    } catch (e) { /* Meldung kam schon */ }
+  };
+  body.ondblclick = null;
+  // Groesse und Zustand laufender Aufnahmen auffrischen
+  if (active.length) recTimer = setTimeout(function again() {
+    if (body.querySelector("#rec-form") && body.querySelector("#rec-form").contains(document.activeElement)) recTimer = setTimeout(again, 5000);
+    else renderRecordings(body);
+  }, 5000);
+}
+
+// Aufnahme gestartet/beendet (Zustand ueber den WebSocket): offenen Reiter „Aufnahmen“ auffrischen
+let recKey = null;
+function recStateChanged() {
+  const r = (S && S.recording) || {};
+  const key = JSON.stringify([(r.active || []).map((a) => a.id + a.state), r.last && r.last.at, r.next && r.next.at]);
+  if (key === recKey) return;
+  const first = recKey === null;
+  recKey = key;
+  if (!first && radio.tab === "recordings" && document.body.dataset.view === "radio" && radio.q.length < 2) renderRecordings($("#radio-body"));
 }
 
 function playStation(st) {

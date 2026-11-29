@@ -22,7 +22,8 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 |---|---|
 | USB-Sticks, USB-Platten, SD-Karten | udev + `systemd-mount` hängen sie automatisch nur lesend ein, MPD liest sie ein |
 | Netzwerkfreigaben | SMB/NFS (z. B. Synology, Windows-Freigabe), vom System nur lesend eingehängt, mit Fortschrittsbalken beim Einlesen; fällt der Server aus, hält die Wiedergabe an und geht danach an derselben Stelle weiter |
-| Webradio | [Radio Browser API](https://api.radio-browser.info) (frei, ohne Key), Suche nach Land und Genre, Favoriten; verbindet nach Netzausfall von selbst neu |
+| Webradio | [Radio Browser API](https://api.radio-browser.info) (frei, ohne Key), Suche nach Land und Genre, Favoriten; verbindet nach Netzausfall von selbst neu; Senderlogo und „Davor lief“ auf „Läuft gerade“ |
+| Radio aufnehmen | sofort oder nach Zeitplan (einmalig oder an Wochentagen), bis zu drei Sender gleichzeitig; speichert den Stream unverändert (MP3, AAC, Ogg) in die Bibliothek, unabhängig von der Wiedergabe |
 | Apple AirPlay | `shairport-sync`, mit Titel, Interpret und Cover |
 | Spotify Connect | `librespot` (Premium-Konto nötig, Anmeldung über die Spotify-App) |
 | UPnP/DLNA | `gmediarender` als Renderer (z. B. BubbleUPnP, Hi-Fi Cast, Windows „Wiedergeben auf“) |
@@ -101,6 +102,7 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Bluetooth mit iPhone | | (kein Adapter) | ✓ |
 | UPnP | | ✓ | |
 | Radio, auch bei Netzausfall | | ✓ | ✓ |
+| Radio aufnehmen, auch bei Netzausfall | | ✓ | |
 | CD abspielen und rippen, auch auf USB | | ✓ | |
 | Freigabe, auch bei Serverausfall | NFS | | |
 | USB-Sticks, auch Abziehen im Betrieb | | ✓ | |
@@ -325,7 +327,23 @@ Erscheinungsbild* für alle Bildschirme ein, die `/tv` zeigen.
 * Liedtexte laufen zeilengenau mit. Springt man bei Bluetooth am iPhone im Titel, laufen Zeit und Text von der alten
   Stelle weiter: Das iPhone meldet die neue Position nicht.
 * Auf Laptops steht oben rechts der Akkustand, mit Blitz bei angestecktem Netzteil.
+* Bei Webradio steht statt des Covers das Senderlogo (einmal geladen und auf dem Gerät gespeichert, ohne Logo die
+  Anfangsbuchstaben), darunter „Davor lief“ mit dem vorigen Titel des Senders. Läuft eine Aufnahme, steht oben rechts REC.
 * Nach einem Update lädt der Bildschirm die neue Oberfläche von selbst.
+
+### Radio aufnehmen
+
+Der Knopf ● neben einem Sender (Beliebt, Genres, Suche) oder der Reiter *Radio › Aufnahmen* startet eine Aufnahme
+sofort oder plant sie zu einer Uhrzeit, einmalig oder an Wochentagen, für 15 Minuten bis 6 Stunden.
+
+* Klangstation speichert den Stream so, wie der Sender ihn schickt (meist MP3 oder AAC), über eine eigene
+  Verbindung: Die Wiedergabe läuft ungestört weiter, auch ein anderer Sender oder Spotify. Bis zu drei Aufnahmen
+  gleichzeitig.
+* Die Dateien landen unter *Lokal › Radioaufnahmen › Sender* mit Datum und Uhrzeit im Namen und stehen danach in
+  der Bibliothek (MP3 und AAC mit Titel, Interpret = Sender, Album „Radioaufnahmen“).
+* Reißt die Verbindung ab, setzt die Aufnahme bis zum Ende der Zeit in derselben Datei wieder ein. Wird der Speicher
+  knapp (unter 300 MB frei), endet sie.
+* Sender, die als HLS senden (`.m3u8` mit Segmenten), lassen sich so nicht aufnehmen; die Oberfläche meldet das.
 
 ### Schlummer-Timer und Wecker
 
@@ -567,6 +585,9 @@ UPnP/DLNA-Renderer und einen Bluetooth-Empfänger mit, damit erreicht man prakti
 | GET | `/api/lyrics?artist=&title=&album=&duration=&uri=` | Liedtext (`synced` mit Zeitstempeln, `plain` oder `instrumental`), sonst 404 |
 | GET | `/api/radio/search?q=&country=&tag=` · `/api/radio/tags` · `/api/radio/countries` | Radio |
 | POST | `/api/radio/play` · `/api/radio/favorites` | Radio abspielen, Favoriten |
+| GET | `/api/art/station?url=` | Senderlogo (auf dem Gerät zwischengespeichert) |
+| GET | `/api/recordings` | Radio-Aufnahmen: laufende, geplante, fertige Dateien |
+| POST | `/api/recordings/start` · `/stop` · `/save` · `/toggle` · `/delete` · `/delete-file` | Aufnahme starten/beenden, Zeitplan, Datei löschen |
 | GET/POST | `/api/cd` · `/api/cd/play` `{track}` · `/api/cd/eject` | CD |
 | GET/POST | `/api/cd/rip` `{target, eject}` · `/api/cd/rip/cancel` | CD rippen |
 | GET/POST | `/api/shares` · `/api/shares/{action}` | Netzwerkfreigaben |

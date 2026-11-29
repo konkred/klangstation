@@ -244,6 +244,7 @@ table.grid .dur { width: 64px; text-align: right; color: var(--list-dim); }
 table.grid .act { width: 64px; text-align: right; }
 table.grid .act3 { width: 92px; }
 table.grid .act4 { width: 120px; }
+table.grid .act4 { width: 120px; }
 /* Equalizer: eine Zeile je Band (Frequenz, Regler, Wert) */
 .eq { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; max-width: 440px; margin: 6px 0 4px; }
 .eq-band { display: contents; }
@@ -628,3 +629,17 @@ code { background: #eef3fb; padding: 1px 4px; border-radius: 3px; font-size: 11p
 @media (max-width: 360px) {
   .pane-head #b-repeat { margin-right: 2px; }
 }
+
+/* ---------------------------------------------------------- Webradio: Logos und Aufnahmen */
+.cover-wrap.logo img { object-fit: contain; padding: 10%; box-sizing: border-box; background: #f4f7fb; }
+.cover-wrap.logo.small-logo img { padding: 32%; image-rendering: pixelated; }
+.rowbtn.rec-btn svg { color: #c0392b; }
+.rec-view { padding: 10px 14px 16px; max-width: 760px; }
+.rec-view .subhead { margin: 16px 0 6px; }
+.rec-form { background: var(--card, #fff); }
+.rec-form .rec-days-field { grid-column: 1 / -1; }
+.rec-form .btn svg { width: 12px; height: 12px; vertical-align: -1px; color: #e74c3c; }
+.rec-item { grid-template-columns: auto 1fr auto; }
+.rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #e74c3c; box-shadow: 0 0 6px rgba(231,76,60,.7); }
+.rec-dot.wait { opacity: .4; box-shadow: none; }
+.rec-msg.err { color: #b23b3b; margin: 10px 0 0; }

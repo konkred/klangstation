@@ -23,11 +23,13 @@ from .config import (BIN_BLUEALSA_APLAY, BIN_GMEDIARENDER, BIN_LIBRESPOT, BIN_MP
                      COVER_DIR, DATA_DIR, HOOK_PATH, MEDIA_ROOT, MPD_HOST, MPD_PORT, PORT, RUN_DIR, SPOTIFY_SINK,
                      SPOTIFY_ZEROCONF_PORT, WEB_BUILD, Settings)
 from .daemons import Daemon
+from .logos import StationLogos
 from .lyrics import Lyrics
 from .mpd import MPD, MPDError, build, to_objects
 from .network import Network
 from .musicbrainz import MusicBrainz, Unavailable
 from .radio import RadioBrowser
+from .recorder import Recorder
 from .timers import VOLUME_SOURCES, Timers, clean_alarm
 from .upnp import PORT as UPNP_PORT
 from .upnp import UpnpRenderer
@@ -72,6 +74,13 @@ class Core:
         self.history: List[Dict[str, Any]] = self._load_history()
         self.played: List[Dict[str, str]] = self._load_played()
         self.radio = RadioBrowser()
+        self.logos = StationLogos(DATA_DIR / "logos", self.radio.by_url)
+        self.recorder = Recorder(self)
+        # Webradio: zuletzt gelaufene Titel des aktuellen Senders ("Davor lief"), neueste zuerst
+        self._radio_titles: List[Dict[str, Any]] = []
+        self._radio_titles_uri = ""
+        self._radio_stream = ""        # aktueller Titel laut Sender
+        self._radio_stream_at = 0.0
         self.mpd = MPD(MPD_HOST, MPD_PORT)
         self.shares = shares_mod.Shares(self.mpd)
         self.shares.on_scan = self._on_share_scan
@@ -139,6 +148,7 @@ class Core:
             asyncio.create_task(self._guarded("Nachtmodus", self._night_loop)),
             asyncio.create_task(self._guarded("Update-Hinweis", self._update_loop)),
             asyncio.create_task(self._guarded("Schlummer-Timer und Wecker", self.timers.loop)),
+            asyncio.create_task(self._guarded("Radio-Aufnahmen", self.recorder.loop)),
             asyncio.create_task(self._guarded("Wetter", self._weather_loop)),
             asyncio.create_task(self._guarded("Netzwerk-Ueberwachung", self._net_loop)),
             asyncio.create_task(self._guarded("Akku", self._battery_loop)),
@@ -169,6 +179,8 @@ class Core:
         await self.mb.close()
         await self.lyrics.close()
         await self.weather.close()
+        await self.recorder.close()
+        await self.logos.close()
         await self.radio.close()
         await self.upnp.close()
 
@@ -521,6 +533,7 @@ class Core:
             "tv_lyrics": self.settings.get("tv_lyrics"),
             "tv_theme": self.settings.get("tv_theme"),
             "timers": self.timers.public(),
+            "recording": self.recorder.public(),
             "history": self.history if self.settings.get("tv_history") else [],
             "weather": self.weather.public(),
             "battery": self.battery,
@@ -761,6 +774,18 @@ class Core:
         self._next_cache = (key, info)
         return info
 
+    def _radio_recent(self, uri: str, stream: str, playing: bool) -> List[Dict[str, Any]]:
+        """Titel, die der Sender vorher gemeldet hat (neueste zuerst, hoechstens 5). Neuer Sender = neue Liste."""
+        if uri != self._radio_titles_uri:
+            self._radio_titles_uri, self._radio_titles = uri, []
+            self._radio_stream = ""
+        last = self._radio_stream
+        if playing and stream and stream != last:
+            if " - " in last:   # nur echte Titel ("Interpret - Titel"), keine Senderkennungen oder Werbung
+                self._radio_titles = ([{"text": last, "at": self._radio_stream_at}] + self._radio_titles)[:5]
+            self._radio_stream, self._radio_stream_at = stream, time.time()
+        return self._radio_titles
+
     def _mpd_now(self, status: Dict[str, str], song: Dict[str, str]) -> Dict[str, Any]:
         uri = song.get("file", "")
         kind = _media_kind(uri)
@@ -784,13 +809,18 @@ class Core:
             now["extra"] = st.get("name") or song.get("Name", "")
             if self._stream_retry and self._stream_retry["uri"] == uri:
                 now["extra"] += " · Verbindung unterbrochen – neuer Versuch …"
-            now["art"] = st.get("favicon") or None
-            stream = song.get("Title", "")
+            # Logo ueber den eigenen Zwischenspeicher (siehe logos.py); vergeblich gesucht = Platzhalter
+            now["art"] = None if self.logos.known_missing(uri, st) else "/api/art/station?url=" + urlquote(uri)
+            now["logo"] = True
+            stream = song.get("Title", "").strip()
+            if stream == now["extra"] or stream.startswith(("http://", "https://")):
+                stream = ""   # manche Sender schicken nur ihren Namen oder eine Adresse statt eines Titels
             if " - " in stream:
-                now["artist"], now["title"] = stream.split(" - ", 1)
+                now["artist"], now["title"] = (x.strip() for x in stream.split(" - ", 1))
             else:
                 now["title"], now["artist"] = stream or now["extra"], ""
             now["album"] = ""
+            now["recent"] = self._radio_recent(uri, stream, status.get("state") == "play")
         elif kind == "cd":
             try:
                 number = int(uri.rstrip("/").rsplit("/", 1)[-1])
@@ -1428,7 +1458,7 @@ class Core:
         url = st.get("url", "")
         if not isinstance(url, str) or not url.startswith(("http://", "https://")):
             return
-        info = {k: st.get(k) for k in ("uuid", "name", "favicon", "country", "url")}
+        info = {k: st.get(k) for k in ("uuid", "name", "favicon", "country", "url", "homepage")}
         self.stations[url] = info
         self.cache.set("station:" + url, info, 5 * 365 * 86400)
 
@@ -1567,6 +1597,15 @@ class Core:
         info = await self.mpd.dict("lsinfo", uri)
         return await self.mb.cover(artist=info.get("AlbumArtist") or info.get("Artist", ""),
                                    album=info.get("Album", ""), mbid=info.get("MUSICBRAINZ_ALBUMID", ""))
+
+    async def station_logo(self, url: str):
+        """Senderlogo (Bytes, Typ) oder None; nur fuer bekannte Stream-Adressen."""
+        if not url.startswith(("http://", "https://")):
+            return None
+        result = await self.logos.get(url, self.station(url))
+        if result is None and self._radio_titles_uri == url:
+            self.push()   # Platzhalter statt dauerhaft fehlschlagender Bildadresse
+        return result
 
     async def art_for_album(self, album: str, artist: str):
         args = ["album", album] + (["albumartist", artist] if artist else [])

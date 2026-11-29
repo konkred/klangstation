@@ -30,14 +30,29 @@ function audioFormat(n) {
   return parts.join(" · ");
 }
 
-function setArt(url) {
+/* Webradio: Senderlogo statt Cover - ganz sichtbar auf heller Flaeche, kleine Logos (Favicons) nicht hochgezogen,
+   ohne Logo die Anfangsbuchstaben des Senders */
+function initials(name) {
+  const words = String(name || "").replace(/[^\p{L}\p{N} ]+/gu, " ").split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words.slice(0, 3).map((w) => w[0]).join("") : (words[0] || "").slice(0, 3)).toUpperCase();
+}
+
+function setArt(url, logo, name) {
+  const fb = $("#art-fallback"), cover = $(".cover");
+  cover.classList.toggle("logo", !!logo);
+  const text = logo ? initials(name) || "♪" : "♪";
+  if (fb.textContent !== text) { fb.textContent = text; fb.classList.toggle("initials", text !== "♪"); }
   if (url === lastArt) return;
   lastArt = url;
-  const img = $("#art"), fb = $("#art-fallback");
+  const img = $("#art");
   // Bis das neue Bild da ist, Platzhalter zeigen, sonst bleibt das alte Cover stehen
   img.hidden = true; fb.hidden = false;
   if (!url) return;
-  img.onload = () => { if (lastArt === url) { img.hidden = false; fb.hidden = true; } };
+  img.onload = () => {
+    if (lastArt !== url) return;
+    cover.classList.toggle("small-logo", img.naturalWidth > 0 && img.naturalWidth < 128);
+    img.hidden = false; fb.hidden = true;
+  };
   img.onerror = () => { if (lastArt === url) { img.hidden = true; fb.hidden = false; } };
   img.referrerPolicy = "no-referrer";
   img.src = url;
@@ -62,6 +77,7 @@ function render() {
   sleepTick();
   renderBattery();
   renderLink();
+  renderRec();
   renderVolume();
   renderPlayback(n);
   if (!active) { renderIdle(); return; }
@@ -71,10 +87,18 @@ function render() {
   scrollText($("#artist"), n.artist || "");
   scrollText($("#album"), n.album || "");
   $("#format").textContent = audioFormat(n);
-  setArt(n.art || null);
-  const nx = n.next;
-  $("#next-up").hidden = !nx || !nx.title;
-  $("#next-title").textContent = nx && nx.title ? nx.title + (nx.artist ? " – " + nx.artist : "") : "";
+  setArt(n.art || null, n.kind === "radio", (n.extra || "").split(" · ")[0]);
+  const nx = n.next, before = n.kind === "radio" && n.recent && n.recent[0];
+  $("#next-up").hidden = !(nx && nx.title) && !before;
+  if (before) {
+    // Webradio: was der Sender davor gemeldet hat
+    const t = new Date(before.at * 1000);
+    $("#next-label").textContent = "Davor lief";
+    $("#next-title").textContent = before.text + " · " + t.getHours() + ":" + String(t.getMinutes()).padStart(2, "0");
+  } else {
+    $("#next-label").textContent = "Als Nächstes";
+    $("#next-title").textContent = nx && nx.title ? nx.title + (nx.artist ? " – " + nx.artist : "") : "";
+  }
   loadLyrics(n);
   tick();
 }
@@ -252,6 +276,14 @@ function sleepTick() {
   if (!sl) return;
   const left = sl.until - S.timers.ts - (performance.now() - receivedAt) / 1000;
   el.textContent = "☾ " + (sl.mode === "track" ? "nach diesem Titel" : fmt(Math.max(0, left)));
+}
+
+// Radio-Aufnahme laeuft: roter Punkt mit REC oben rechts (Sendername im Tooltip)
+function renderRec() {
+  const active = (S && S.recording && S.recording.active) || [], el = $("#rec");
+  el.hidden = !active.length;
+  el.title = active.map((r) => "Aufnahme: " + r.name).join("\n");
+  el.classList.toggle("waiting", active.length > 0 && active.every((r) => r.state !== "recording"));
 }
 
 // Laptop: Akkusymbol mit Ladestand, Blitz bei angestecktem Netzteil

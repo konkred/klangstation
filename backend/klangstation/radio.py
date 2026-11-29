@@ -128,3 +128,8 @@ class RadioBrowser:
             await self._get(f"/json/url/{uuid}", ttl=0)
         except ConnectionError:
             pass
+
+    async def by_url(self, url: str) -> Dict[str, Any]:
+        """Sender zu einer Stream-Adresse (z. B. von Hand eingetragen oder aus einer Wiedergabeliste), {} = unbekannt."""
+        found = await self._get("/json/stations/byurl", {"url": url}, ttl=DAY)
+        return station(found[0]) if found else {}

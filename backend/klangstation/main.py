@@ -342,6 +342,40 @@ async def art_airplay(request):
     return Response(data, media_type=_sniff(data), headers=ART_CACHE)
 
 
+async def art_station(request):
+    result = await core.station_logo(request.query_params.get("url", ""))
+    if not result:
+        return Response(status_code=404)
+    data, kind = result
+    # SVG vom Sender: beim direkten Aufruf keine Skripte auf unserer Adresse
+    return Response(data, media_type=kind, headers=dict(ART_CACHE, **{
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+        "X-Content-Type-Options": "nosniff"}))
+
+
+async def recordings_get(request):
+    return ok({"plans": core.recorder.plans(), "files": await asyncio.to_thread(core.recorder.files),
+               **core.recorder.public()})
+
+
+async def recordings_action(request):
+    action, data = request.path_params["action"], await body(request)
+    if action == "start":
+        try:
+            minutes = int(data.get("minutes", 60))
+        except (TypeError, ValueError):
+            raise ValueError("Ungültige Dauer")
+        core.recorder.start(data.get("station") or {}, minutes)
+    elif action == "stop":
+        core.recorder.stop(str(data.get("id", "")))
+    elif action == "delete-file":
+        await asyncio.to_thread(core.recorder.delete_file, str(data.get("uri", "")))
+        core._spawn(core.upload_finished())
+    else:
+        core.recorder.plan_action(action, data)
+    return await recordings_get(request)
+
+
 async def lyrics(request):
     q = request.query_params
     try:
@@ -385,7 +419,8 @@ async def radio_favorites(request):
     data = await body(request)
     favs = [f for f in core.settings.get("radio_favorites") if f.get("uuid") != data.get("uuid")]
     if data.get("favorite", True):
-        favs.append({k: data.get(k, "") for k in ("uuid", "name", "url", "favicon", "country", "codec", "bitrate")})
+        favs.append({k: data.get(k, "") for k in ("uuid", "name", "url", "favicon", "country", "codec", "bitrate",
+                                                  "homepage")})
     core.settings.update({"radio_favorites": favs})
     core.broadcast({"type": "settings"})
     return ok(favs)
@@ -756,6 +791,9 @@ routes = [
     Route("/api/silence.wav", silence),
     Route("/api/art/cd", art_cd),
     Route("/api/art/airplay", art_airplay),
+    Route("/api/art/station", art_station),
+    Route("/api/recordings", recordings_get),
+    Route("/api/recordings/{action}", recordings_action, methods=["POST"]),
     Route("/api/lyrics", lyrics),
     Route("/api/radio/search", radio_search),
     Route("/api/radio/countries", radio_countries),

@@ -489,6 +489,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Erzeugen/Löschen in der Oberfläche; am Gerät dafür kein Passwort gesetzt. Update-Knopf: mit lokaler Quelle 31 s, Seite lädt
   danach neu; über GitHub (`main`, damals 0.2.25) 2 min, danach 0.2.26 wieder eingespielt; zweites Update während eines laufenden
   abgelehnt, fremder Benutzer am Socket abgelehnt, unbekannte Aktion abgelehnt.
+* Update-Knopf echt (29.11., vom Nutzer in der Oberfläche gedrückt): 0.2.27 → 0.2.29 über GitHub in 29 s, EXIT 0, alle Dienste und
+  Kiosk laufen, keine Warnungen.
 
 ### Behobene Fehler
 

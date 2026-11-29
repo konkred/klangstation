@@ -108,6 +108,8 @@ function scrollText(el, text) {
 }
 function rescroll() { for (const el of scrollEls) scrollText(el, el._scrollText); }
 addEventListener("resize", rescroll);
+// Cover-Band an die neue Fenstergroesse anpassen (der Kiosk startet mit 0 x 0 und bekommt seine Groesse erst danach)
+addEventListener("resize", () => { if (S && !$("#idle").hidden) renderIdle(); });
 
 /* ---------------------------------------------------------- Liedtexte */
 function esc(s) {
@@ -216,14 +218,15 @@ function renderIdle() {
   al.hidden = !na;
   if (na) al.textContent = `Wecker ${alarmDay(na)} ${na.time} · ${na.label}`;
   const hist = S.history || [];
-  const key = hist.map((h) => h.art + h.title).join("|") + "@" + window.innerWidth;
+  // Fenstergroesse gehoert zum Schluessel: beim Start des Kiosk-Browsers ist das Fenster kurz 0 x 0 gross
+  const key = hist.map((h) => h.art + h.title).join("|") + "@" + window.innerWidth + "x" + window.innerHeight;
   if (key === recentKey) return;
-  recentKey = key;
   $("#recent").hidden = !hist.length;
-  if (!hist.length) return;
-  // Genug Kopien, dass eine Haelfte breiter ist als der Bildschirm: dann laeuft das Band nahtlos durch
+  if (!hist.length) { recentKey = key; return; }
+  // Genug Kopien, dass eine Haelfte breiter ist als der Bildschirm: dann laeuft das Band nahtlos durch.
+  // Bei Hoehe 0 waere das unendlich (repeat wirft) - dann eine Kopie und beim naechsten Zustand neu bauen
   const itemPx = window.innerHeight * 0.20;
-  const reps = Math.max(1, Math.ceil(window.innerWidth / (hist.length * itemPx)));
+  const reps = itemPx > 0 ? Math.min(50, Math.max(1, Math.ceil(window.innerWidth / (hist.length * itemPx)))) : 1;
   // Ohne Cover (Datei ohne Bild) das Notensymbol wie auf dem Wiedergabe-Bildschirm
   const one = hist.map((h) => `<div class="recent-item"><img src="${esc(h.art)}" alt="" referrerpolicy="no-referrer"
     onerror="this.replaceWith(Object.assign(document.createElement('b'), {className: 'recent-fb', textContent: '♪'}))">
@@ -231,6 +234,8 @@ function renderIdle() {
   const track = $("#recent-track");
   track.innerHTML = one.repeat(reps * 2);
   track.style.setProperty("--dur", hist.length * reps * 10 + "s");
+  // erst merken, wenn das Band steht - sonst bliebe es nach einem Fehler fuer immer leer
+  recentKey = itemPx > 0 ? key : null;
 }
 
 function alarmDay(na) {

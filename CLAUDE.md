@@ -224,6 +224,9 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   passen nicht ins Zeilenprotokoll. Darum nur `.lrc` neben der Datei und LRCLIB.
 * **Einstellungen am Handy zu breit:** `fieldset` hat standardmäßig `min-width: min-content` und wächst mit dem
   breitesten Inhalt aus dem Raster → `fieldset { min-width: 0 }`.
+* **„Zuletzt gehört“ ohne Cover:** Beim Start des Kiosk-Browsers ist das Fenster kurz 0 × 0 groß → Anzahl der Band-Kopien
+  `Infinity`, `repeat` warf, der Schlüssel war schon gemerkt → Band blieb für immer leer. Schlüssel erst nach dem Aufbau merken,
+  Größe im Schlüssel, bei `resize` neu bauen (0.2.28).
 * **WebSocket-Ablehnung** erst nach `websocket.accept` schließen, sonst sieht der Browser 1006 statt 4401.
 
 ### Netzwerk und systemd
@@ -562,3 +565,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * UPnP ohne Cover, wenn die App eine nicht abrufbare Bildadresse schickt (mconnect) → prüfen, sonst MusicBrainz (0.2.20).
 * Spotify nach UPnP: Titel liefen nur Sekunden, kein Ton (gmediarender hielt HDMI, „belegt“ auf Deutsch) → Locale, Freigabe (0.2.21).
 * AirPlay: falsches Cover (pausierter MPD-Titel) bei Pause/Titelwechsel und solange das neue Cover lud → Wartezeit, Platzhalter (0.2.22).
+
+**29.11.2026**
+
+* „Zuletzt gehört“ auf dem Ruhebildschirm leer, obwohl die Cover da waren (Kiosk startet mit Fenstergröße 0, siehe Lehren, 0.2.28).

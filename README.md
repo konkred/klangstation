@@ -281,15 +281,19 @@ wenigen Sekunden zurück.
 
 **Lautsprecher im Netzwerk (UPnP/DLNA):** *Lautsprecher im Netzwerk suchen* findet Lautsprecher und Receiver im Heimnetz, die
 sich danach wie ein Tonausgang wählen lassen. Alle Quellen spielen dann dort, auch Spotify und AirPlay. So wird aus einem
-Gerät mit schlechter eigener Streaming-Software ein guter Lautsprecher. Getestet nur mit einem Pioneer MRX-5; das Gerät muss
+Gerät mit schlechter eigener Streaming-Software ein guter Lautsprecher. Getestet mit Pioneer MRX-5 und Denon AVR-X1800H; das Gerät muss
 WAV über UPnP abspielen.
 
+* **Hinzufügen per IP-Adresse:** Manche Geräte antworten nicht auf die Suche (z. B. Receiver von Denon). Dann ihre IP-Adresse eintragen
+  und *Hinzufügen*; das Gerät bleibt gemerkt. Am besten im Router eine feste Adresse vergeben.
+* **Eigener Name:** *Umbenennen* gilt nur in Klangstation, am Gerät und in anderen Apps bleibt der Name, wie er ist.
 * **Verzögerung:** Der Ton kommt etwa ein bis zwei Sekunden später, Zeit und Liedtext sind entsprechend verschoben. Pause und
   Titelsprung gehen direkt an den Lautsprecher und wirken fast sofort. Stockt der Ton im WLAN, hilft *Zusätzlicher Vorrat*.
 * **Lautstärke:** Es gilt die des Lautsprechers. Der Regler im Player und der im Handy (Spotify, AirPlay, Bluetooth, UPnP) stellt sie direkt, am Gerät
-  Verstelltes erscheint im Player. Bei Geräten von Onkyo/Pioneer läuft das über eISCP und wirkt sofort, sonst über UPnP. Grenze:
+  Verstelltes erscheint im Player. Bei Geräten von Onkyo/Pioneer läuft das über eISCP, bei Receivern von Denon/Marantz über Telnet, sonst über UPnP. Ein Receiver aus dem Standby braucht
+  etwa 15 Sekunden bis zum ersten Ton; 100 % sind dort sehr laut, am besten eine *Obergrenze* setzen. Grenze:
   Dreht jemand am Gerät, zieht der Regler im Handy bei Bluetooth und UPnP mit (falls Handy bzw. App das können), bei
-  AirPlay nicht und bei Spotify nur mit einem angepassten librespot (`tools/librespot/build.sh`). Beim Verbinden gilt die Lautstärke des Lautsprechers. Obergrenze und Nachtmodus gelten hier für alle Quellen.
+  AirPlay nicht und bei Spotify nur mit einem angepassten librespot (`tools/librespot/build.sh`). Beim Verbinden gilt die Lautstärke des Lautsprechers, eine *Startlautstärke* macht ihn höchstens leiser. Obergrenze und Nachtmodus gelten hier für alle Quellen.
 * **Freigabe:** Nach fünf Minuten ohne Wiedergabe gibt Klangstation den Lautsprecher frei. Danach dauert der erste Ton einige
   Sekunden. Startet dort jemand etwas anderes, funkt Klangstation nicht dazwischen, bis du neu abspielst.
 * *Bit-perfekt* und 5.1/7.1 gibt es hier nicht, der Ton geht mit 44,1 kHz und 16 Bit über das Netz.
@@ -617,6 +621,7 @@ UPnP/DLNA-Renderer und einen Bluetooth-Empfänger mit, damit erreicht man prakti
 | POST | `/api/sleep` `{minutes}` | Schlummer-Timer (`0` = aus, `"track"` = Titelende) |
 | GET/POST | `/api/alarms` · `/api/alarms/{save,toggle,remove,test}` | Wecker |
 | POST | `/api/speakers/search` | Lautsprecher im Netzwerk suchen (UPnP, eISCP) |
+| POST | `/api/speakers/add` `{address}` · `/name` `{id, name}` · `/remove` `{id}` | Lautsprecher per IP-Adresse aufnehmen, umbenennen, entfernen |
 | GET/POST | `/api/settings` | Einstellungen, Ausgabegeräte, Dienststatus |
 | GET | `/api/silence.wav?s=` | stille Tonspur für den Sperrbildschirm (`s` Sekunden, mit Range) |
 | GET/POST | `/api/bluetooth` · `/api/bluetooth/{pairing_on,pairing_off,disconnect,remove}` `{path}` | Bluetooth |

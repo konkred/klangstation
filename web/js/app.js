@@ -1200,6 +1200,7 @@ function updateSpeakers() {
   const sel = f.elements.speakers;
   const net = String(id || "").startsWith("upnp:");
   $("#net-box").hidden = !net;
+  if (net && $("#net-name").dataset.id !== id) showNetName(out);
   f.elements.bitperfect.disabled = net;
   const bp = f.elements.bitperfect.checked;
   $("#speakers-box").hidden = ch < 6;
@@ -1212,6 +1213,26 @@ function updateSpeakers() {
     : want > 2 && id === speakerOutputs.active.id && speakerOutputs.surround === 2
       ? "Hochmischen ist gerade nicht aktiv – das Gerät war beim Start belegt oder hat zu wenige Kanäle. "
       : "";
+}
+
+function showNetName(out) {
+  const input = $("#net-name");
+  input.dataset.id = out.id || "";
+  input.value = out.label && out.label !== out.name ? out.label : "";
+  input.placeholder = out.name || "Name des Geräts";
+  $("#net-remove").hidden = out.id === speakerOutputs.active.id;
+}
+
+// Nur die Netzwerk-Lautsprecher in der Liste erneuern: nicht gespeicherte Änderungen im Formular bleiben
+function showSpeakers(speakers, select) {
+  const checked = select || ($("#out-list input:checked") || {}).value || "";
+  $$("#out-list input").filter((i) => i.value.startsWith("upnp:")).forEach((i) => i.closest(".out").remove());
+  $("#out-list").insertAdjacentHTML("beforeend", speakers.map((o) => outRow(o, "", speakerOutputs.active)).join(""));
+  const radios = $$("#out-list input");
+  (radios.find((i) => i.value === checked) || radios.find((i) => i.value === (speakerOutputs.active.id || "")) || radios[0]).checked = true;
+  speakerOutputs.list = speakerOutputs.list.filter((o) => o.kind !== "net").concat(speakers);
+  $("#net-name").dataset.id = "";
+  updateSpeakers();
 }
 
 function outRow(o, selected, active) {
@@ -1234,7 +1255,8 @@ function fillSettings(res) {
   const outs = [{ id: "", label: "Automatisch wählen", detail: "USB-DAC › I²S-DAC › Analog › HDMI", kind: "other" }].concat(res.outputs);
   $("#out-list").innerHTML = outs.map((o) => outRow(o, s.output || "", active)).join("");
   speakerOutputs = { list: res.outputs, active, surround: res.surround || 2 };
-  $("#net-search").disabled = !res.net_ready;
+  $("#net-search").disabled = $("#net-add").disabled = !res.net_ready;
+  $("#net-name").dataset.id = "";
   if (!res.net_ready) $("#net-msg").textContent = "Netzwerk-Lautsprecher gehen hier noch nicht: Das Kernel-Modul snd-aloop fehlt. Ein Update über den Installer richtet es ein.";
   updateSpeakers();
   renderEq(res);
@@ -1901,17 +1923,47 @@ $("#net-search").onclick = async () => {
   msg.textContent = "Suche läuft …";
   try {
     const { speakers } = await post("/api/speakers/search", {});
-    // nur die Liste ergänzen: andere, noch nicht gespeicherte Änderungen im Formular bleiben
     const known = new Set($$("#out-list input").map((i) => i.value));
     const fresh = speakers.filter((o) => !known.has(o.id));
-    $("#out-list").insertAdjacentHTML("beforeend", fresh.map((o) => outRow(o, "", {})).join(""));
-    speakerOutputs.list = speakerOutputs.list.concat(fresh);
+    showSpeakers(speakers);
     msg.textContent = !speakers.length ? "Kein Lautsprecher gefunden. Ist er eingeschaltet und im selben Netzwerk?"
       : fresh.length ? `${fresh.length === 1 ? "Ein neuer Lautsprecher" : fresh.length + " neue Lautsprecher"} gefunden – oben auswählen und übernehmen.`
         : "Keine neuen Lautsprecher gefunden.";
   } catch (e) { msg.textContent = ""; }
   btn.disabled = false;
 };
+
+async function speakerAction(action, data, done) {
+  const buttons = ["#net-add", "#net-rename", "#net-remove"].map((s) => $(s)), msg = $("#net-msg");
+  buttons.forEach((b) => { b.disabled = true; });
+  msg.textContent = action === "add" ? "Gerät wird abgefragt …" : "";
+  try {
+    done((await post("/api/speakers/" + action, data)).speakers, msg);
+  } catch (e) { msg.textContent = e.message || ""; }
+  buttons.forEach((b) => { b.disabled = false; });
+}
+$("#net-add").onclick = () => {
+  const address = $("#net-ip").value.trim();
+  if (!address) { $("#net-ip").focus(); return; }
+  speakerAction("add", { address }, (speakers, msg) => {
+    const hit = speakers.find((o) => o.detail.endsWith(" " + address));
+    showSpeakers(speakers, hit && hit.id);
+    $("#net-ip").value = "";
+    msg.textContent = `„${hit ? hit.label : address}“ hinzugefügt und ausgewählt – zum Umschalten unten übernehmen.`;
+  });
+};
+$("#net-rename").onclick = () => speakerAction("name", { id: $("#net-name").dataset.id, name: $("#net-name").value }, (speakers, msg) => {
+  const id = $("#net-name").dataset.id;
+  showSpeakers(speakers, id);
+  msg.textContent = `Der Lautsprecher heißt hier jetzt „${(speakers.find((o) => o.id === id) || {}).label || ""}“.`;
+});
+$("#net-remove").onclick = () => speakerAction("remove", { id: $("#net-name").dataset.id }, (speakers, msg) => {
+  showSpeakers(speakers);
+  msg.textContent = "Lautsprecher entfernt.";
+});
+for (const [field, button] of [["#net-ip", "#net-add"], ["#net-name", "#net-rename"]]) {
+  $(field).addEventListener("keydown", (ev) => { if (ev.key === "Enter") { ev.preventDefault(); $(button).click(); } });
+}
 
 $("#settings-form").addEventListener("change", (ev) => {
   if (ev.target.name === "output" || ev.target.name === "bitperfect") updateSpeakers();

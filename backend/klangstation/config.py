@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.33"
+VERSION = "0.2.34"
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -61,6 +61,7 @@ def _default_name() -> str:
 DEFAULTS: Dict[str, Any] = {
     "device_name": _default_name(),
     "output": None,              # ALSA-Geraet, None = automatisch waehlen
+    "net_known": [],             # per Adresse hinzugefuegte oder umbenannte Lautsprecher [{id, name, location, alias}]
     "net_speaker": None,         # gewaehlter Netzwerk-Lautsprecher {id, name, location}, gehoert zu output "upnp:..."
     "net_buffer": 0,             # zusaetzlicher Vorrat fuer Netzwerk-Lautsprecher in s (gegen Aussetzer im WLAN)
     "bitperfect": False,         # hw: statt plughw:, kein Software-Mixer in MPD
@@ -113,7 +114,15 @@ SECRET_KEYS = ("auth_hash", "api_token_hash")
 
 _HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
+
+def _known_speaker(v: Any) -> bool:
+    return (isinstance(v, dict) and set(v) == {"id", "name", "location", "alias"} and isinstance(v["alias"], str)
+            and len(v["alias"]) <= 40 and all(isinstance(v[k], str) and 0 < len(v[k]) < 300 for k in ("id", "name", "location"))
+            and v["id"].startswith("upnp:") and v["location"].startswith("http://"))
+
+
 _VALIDATORS = {
+    "net_known": lambda v: isinstance(v, list) and len(v) <= 30 and all(_known_speaker(x) for x in v),
     "device_name": lambda v: isinstance(v, str) and 0 < len(v.strip()) <= 40,
     "output": lambda v: v is None or (isinstance(v, str) and len(v) < 200),
     "net_speaker": lambda v: v is None or (isinstance(v, dict) and set(v) == {"id", "name", "location"}

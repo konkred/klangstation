@@ -63,6 +63,7 @@ laptop-spezifische Neuerungen kommen (Deckel, Akku, eingebautes Display, Laptop-
 | Dell Latitude 5501 (Hostname `Dell-Latitude-KlangTest`, i5-9400H, 32 GB), Debian 13.7 ohne Desktop, x86_64 – **nur für laptop-spezifische Neuerungen** | `ssh debiandell@10.0.0.174` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; WLAN (Intel CNVi) über ifupdown/wpa_supplicant, nicht NetworkManager; HDA-Treiber (ALC3204 + Intel-HDMI), kein SOF |
 | Raspberry Pi 4 (4 GB) Küche (Hostname `KlangStation-Kueche`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@10.0.0.88` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; Gateway für den MRX-5, seit 31.12.2026 |
 | Pioneer MRX-5 („Lautsprecher in der Küche“) | `10.0.0.25` (Kabel) | Netzwerk-Lautsprecher: UPnP 8888, eISCP 60128, Cast 8009; steht im Wohnbereich – Ton nur mit dem Nutzer |
+| Denon AVR-X1800H („Wohnzimmer“) | `10.0.0.22` | Receiver mit HEOS: UPnP 60006 (`/upnp/desc/aios_device/aios_device.xml`), Telnet 23, HEOS 1255, AirPlay 7000; im Standby erreichbar; Ton nur mit dem Nutzer |
 | NFS auf dem Laptop | `192.168.8.155:/mnt/nfsshare` (vom Nutzer angelegt, Adresse im Reise-Netz per DHCP) | Testalben von Claude nach den Tests gelöscht, Freigabe ist leer |
 | Synology | `//10.0.0.15/Musik` (am Pi als „Synology Test2“, ~930 Titel); früher `//10.0.0.10/TestMusik` | Zugangsdaten trägt der Nutzer selbst in der Oberfläche ein |
 
@@ -223,6 +224,15 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 
 * **Suche:** Der MRX-5 antwortet nicht auf SSDP nach `MediaRenderer`, wohl aber auf die eISCP-Rundfrage (UDP 60128, `!xECNQSTN`) →
   beide Wege, Beschreibung unter `http://<IP>:8888/upnp_descriptor_0`.
+* **Denon mit HEOS** antwortet weder dem Pi noch dem Laptop auf SSDP (im Standby geprüft) → per IP hinzufügen (`netspeaker.probe`, feste
+  Pfade in `KNOWN_PATHS`), gemerkt in `net_known`. Lautstärke, Stumm und Einschalten per Telnet: `MV415` = 41,5 (dritte Stelle halbe
+  Stufe), `MVMAX 97` = Obergrenze, `ZMON`/`ZMOFF` Hauptzone. 1 % = 1 Stufe wie in der Anzeige. 100 % ist am Receiver extrem laut;
+  die Startlautstärke (für den MRX-5 auf 60) machte ihn beim Neustart ungefragt lauter → sie wirkt dort nur noch nach unten (0.2.34).
+* **Denon puffert alles, was vor dem Start kommt:** eingeschaltet spielt er nach ~1 s mit ~1 s Vorrat, aus dem Standby erst nach ~12 s und behält
+  dann 14 s Rückstand (nimmt bis ~14 s an). → Beim Titelsprung mit viel Rückstand Stream neu aufbauen statt stumm abwarten (0.2.34).
+  Nach dem Neuverbinden meldet er in `TrackURI` noch kurz die vorige Adresse: Klangstation hielt das für eine fremde App und schwieg →
+  erst als Übernahme werten, wenn unsere Adresse schon gemeldet war (sonst nach 15 s). Stumm geprüft mit WAV-Stille aus `Lokal`: kalt 15 s
+  bis zum Ton, Titelsprung 1,6 s, danach 1,1 s Verzögerung, Pause/Weiter sofort.
 * **`Play` direkt nach `SetAVTransportURI`** lehnt er mit 701 ab, bis er umgeschaltet hat → wiederholen.
 * **Bei Pause keine Daten nachschicken**, sonst spielt er nach einigen Sekunden von selbst weiter.
 * **Hängt sich auf:** UPnP antwortet 501 mit `Location: (null)`, Wiedergabe in Zeitlupe, Cast-Start 45 s → nur Strom weg hilft.
@@ -581,6 +591,14 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
   keine Warnungen, Pi 44 °C, nicht gedrosselt.
 * Noch offen: Freigabe nach 5 min an der echten Box; ob bei Pause bis ~1,5 s Musik fehlen (Verzögerung sinkt danach von 2,6 auf 1 s).
+
+**Küchen-Pi mit Denon AVR-X1800H, 31.12.2026** (0.2.34)
+
+* Per IP hinzugefügt (2 s), eigener Name, Entfernen (lokal im Browser, sechs Themes bei 390 px ohne Überlauf).
+* Spotify mit iPhone (laut Nutzer): läuft; Klangstation schaltet den Denon aus dem Standby ein, Lautstärke am Handy stellt ihn (Protokoll).
+* Stumm: siehe Lehren (Kaltstart, Titelsprung, Pause). Neustart von Klangstation lässt seine Lautstärke unverändert.
+* AirPlay und Bluetooth mit iPhone sowie Webradio über den Denon, auch direkter Wechsel von Radio auf Bluetooth (laut Nutzer): laufen.
+* Noch offen: Dauerlauf am Denon, Freigabe nach 5 min; Eingangswechsel am Receiver während der Wiedergabe.
 
 ### Behobene Fehler
 

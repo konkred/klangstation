@@ -203,8 +203,20 @@
               <p class="hint">Wähle, wo der Ton herauskommen soll. Alle Quellen (Bibliothek, Radio, CD, AirPlay, Spotify) verwenden dieses Gerät.</p>
               <div id="out-list" class="out-list"></div>
               <button type="button" class="btn" id="net-search">Lautsprecher im Netzwerk suchen</button>
+              <div class="field net-add">
+                <input id="net-ip" inputmode="decimal" placeholder="IP-Adresse, z. B. 192.168.178.40" aria-label="IP-Adresse des Lautsprechers" maxlength="15">
+                <button type="button" class="btn" id="net-add">Hinzufügen</button>
+              </div>
+              <p class="hint">Findet die Suche ein Gerät nicht, füge es über seine IP-Adresse hinzu.</p>
               <p class="hint" id="net-msg" aria-live="polite"></p>
               <div id="net-box" hidden>
+                <label class="field" for="net-name">Name in Klangstation</label>
+                <div class="field net-add">
+                  <input id="net-name" maxlength="40" placeholder="Name des Geräts">
+                  <button type="button" class="btn" id="net-rename">Umbenennen</button>
+                  <button type="button" class="btn" id="net-remove">Entfernen</button>
+                </div>
+                <p class="hint">Gilt nur hier; am Gerät selbst und in anderen Apps bleibt sein Name. Leer = Name des Geräts.</p>
                 <label class="field">Zusätzlicher Vorrat
                   <select name="net_buffer"><option value="0">Keiner (kürzeste Verzögerung)</option><option value="1">1 Sekunde</option><option value="2">2 Sekunden</option><option value="4">4 Sekunden</option></select>
                 </label>

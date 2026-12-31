@@ -470,6 +470,18 @@ async def speakers_search(request):
     return ok({"speakers": await core.search_speakers()})
 
 
+async def speakers_action(request):
+    data = await body(request)
+    action = request.path_params["action"]
+    if action == "add":
+        return ok({"speakers": await core.add_speaker(str(data.get("address", "")))})
+    if action == "name":
+        return ok({"speakers": core.name_speaker(str(data.get("id", "")), str(data.get("name") or ""))})
+    if action == "remove":
+        return ok({"speakers": core.remove_speaker(str(data.get("id", "")))})
+    raise HTTPException(404, "Unbekannte Aktion")
+
+
 async def backup_get(request):
     stamp = time.strftime("%Y-%m-%d")
     return JSONResponse(core.backup(), headers={"Content-Disposition": f'attachment; filename="klangstation-{stamp}.json"'})
@@ -811,6 +823,7 @@ routes = [
     Route("/api/cd/rip", cd_rip, methods=["GET", "POST"]),
     Route("/api/cd/rip/cancel", cd_rip_cancel, methods=["POST"]),
     Route("/api/speakers/search", speakers_search, methods=["POST"]),
+    Route("/api/speakers/{action}", speakers_action, methods=["POST"]),
     Route("/api/settings", settings_endpoint, methods=["GET", "POST"]),
     Route("/api/backup", backup_get),
     Route("/api/backup/restore", backup_restore, methods=["POST"]),

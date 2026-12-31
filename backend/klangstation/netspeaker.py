@@ -5,13 +5,14 @@ Klangstation bietet den Ton als endloses WAV an und laesst den Lautsprecher dies
 immer ein bis zwei Sekunden Vorrat; Pause und Titelsprung gehen darum zusaetzlich direkt an ihn.
 
 Geraete von Onkyo/Pioneer werden ueber eISCP (TCP 60128) gefunden, eingeschaltet und in der Lautstaerke geregelt:
-Sie melden Aenderungen am Drehrad sofort. Bei allen anderen geht die Lautstaerke ueber UPnP (RenderingControl).
+Sie melden Aenderungen am Drehrad sofort. Receiver von Denon/Marantz koennen dasselbe ueber Telnet (TCP 23). Bei allen anderen geht die Lautstaerke ueber UPnP (RenderingControl).
 """
 from __future__ import annotations
 
 import asyncio
 import collections
 import html
+import ipaddress
 import logging
 import re
 import secrets
@@ -41,6 +42,16 @@ BASE_LATENCY = 1.0                      # s Vorrat, den Lautsprecher mindestens 
 IDLE_RELEASE = 300                      # s ohne Wiedergabe, bis der Lautsprecher freigegeben wird
 
 EISCP_PORT = 60128
+DENON_PORT = 23
+DENON_MAX = 98                          # lautester Wert; 1 % = 1 Stufe, damit Player und Anzeige am Geraet dasselbe zeigen
+# Feste Adressen der Geraetebeschreibung: manche Geraete antworten nicht auf die Suche (Denon AVR-X1800H, MRX-5)
+KNOWN_PATHS = (":8888/upnp_descriptor_0",                               # Onkyo, Pioneer
+               ":60006/upnp/desc/aios_device/aios_device.xml",          # Denon, Marantz (HEOS)
+               ":8080/description.xml",                                 # aeltere Denon, Marantz
+               ":49154/MediaRenderer/desc.xml",                         # Yamaha
+               ":1400/xml/device_description.xml",                      # Sonos
+               ":9197/dmr",                                             # Samsung
+               ":49152/description.xml", ":49494/description.xml")      # LinkPlay, gmediarender
 SSDP = ("239.255.255.250", 1900)
 DLNA = "DLNA.ORG_OP=00;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01700000000000000000000000000000"
 
@@ -104,10 +115,14 @@ def parse_description(xml: bytes, location: str) -> Optional[Dict[str, Any]]:
         udn = plain.get("UDN", "")
         if udn and "AVTransport" in services:
             port = plain.get("X_ipRemoteTcpPort", "")
+            maker, model = plain.get("manufacturer", ""), plain.get("modelName", "")
+            if model.lower().startswith(maker.lower()):
+                maker = ""      # "Denon" + "Denon AVR-X1800H"
             return {"id": PREFIX + udn, "name": plain.get("friendlyName") or plain.get("modelName") or udn,
-                    "model": " ".join(x for x in (plain.get("manufacturer"), plain.get("modelName")) if x),
+                    "model": " ".join(x for x in (maker, model) if x),
                     "location": location, "services": services,
-                    "eiscp": int(port) if port.isdigit() and 0 < int(port) < 65536 else 0}
+                    "eiscp": int(port) if port.isdigit() and 0 < int(port) < 65536 else 0,
+                    "denon": DENON_PORT if plain.get("manufacturer", "").lower().startswith(("denon", "marantz")) else 0}
     return None
 
 
@@ -176,6 +191,40 @@ async def discover(http: httpx.AsyncClient, own_udn: str = "", wait: float = 3.0
     return sorted(out.values(), key=lambda d: d["name"].lower())
 
 
+def check_address(address: str) -> str:
+    """Nur IPv4-Adressen im Heimnetz: der Server soll fuer niemanden fremde Adressen abfragen."""
+    try:
+        ip = ipaddress.IPv4Address(address.strip())
+    except ValueError:
+        raise ValueError("Bitte eine IP-Adresse wie 192.168.178.40 eingeben")
+    if not ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_unspecified or ip.is_reserved:
+        raise ValueError("Die Adresse gehört nicht zum Heimnetz")
+    return str(ip)
+
+
+async def probe(http: httpx.AsyncClient, address: str, own_udn: str = "", wait: float = 2.0) -> List[Dict[str, Any]]:
+    """Fragt ein einzelnes Geraet direkt: per SSDP und eISCP an seine Adresse und ueber die bekannten Beschreibungen."""
+    ip = check_address(address)
+    transport, found = await asyncio.get_running_loop().create_datagram_endpoint(_Search, local_addr=("0.0.0.0", 0))
+    try:
+        for version in (1, 2):
+            transport.sendto((f"M-SEARCH * HTTP/1.1\r\nHOST: {ip}:1900\r\nMAN: \"ssdp:discover\"\r\nMX: 1\r\n"
+                              f"ST: urn:schemas-upnp-org:device:MediaRenderer:{version}\r\n\r\n").encode(), (ip, SSDP[1]))
+        for unit in ("x", "p"):
+            transport.sendto(eiscp_frame("ECNQSTN", unit), (ip, EISCP_PORT))
+        known = asyncio.gather(*(describe(http, f"http://{ip}{path}") for path in KNOWN_PATHS))
+        await asyncio.sleep(wait)
+    finally:
+        transport.close()
+    answers = [loc for loc in list(found.locations)[:10] if urlsplit(loc).hostname == ip]
+    devices = list(await known) + list(await asyncio.gather(*(describe(http, loc) for loc in answers)))
+    out: Dict[str, Dict[str, Any]] = {}
+    for dev in devices:
+        if dev and not (own_udn and own_udn in dev["id"]):
+            out.setdefault(dev["id"], dev)
+    return list(out.values())
+
+
 # ------------------------------------------------------------------ Lautsprecher
 class PhoneKnob:
     """Gleicht den Regler im Handy (Bluetooth, UPnP) mit dem Lautsprecher ab; entscheidet nur, wer wem folgt."""
@@ -229,6 +278,8 @@ class NetSpeaker:
         self._scale = False             # Zahl der Stufen (vmax) bekannt
         self._early: Optional[int] = None  # Lautstaerke, die davor schon gemeldet wurde
         self._no_eiscp = False
+        self._denon: Optional[asyncio.StreamWriter] = None
+        self._denon_max = DENON_MAX     # am Receiver eingestellte Obergrenze
         self._upnp_muted = False        # von uns per UPnP stummgeschaltet (Titelsprung)
         self._want: Optional[Tuple[int, int]] = None   # (Prozent, Stufe) der letzten eigenen Vorgabe
         self._power: Optional[bool] = None
@@ -268,13 +319,19 @@ class NetSpeaker:
     @property
     def latency(self) -> float:
         """So weit liegt der hoerbare Ton hinter der Quelle zurueck (s)."""
-        return max(0.0, min(10.0, self._ahead())) if self.streaming else 0.0
+        return max(0.0, min(20.0, self._ahead())) if self.streaming else 0.0
 
     def public(self) -> Optional[Dict[str, Any]]:
         if not self.conf:
             return None
         return {"name": self.conf["name"], "streaming": self.streaming, "error": self.error,
                 "latency": round(self.latency, 1)}
+
+    def rename(self, name: str) -> None:
+        if self.conf:
+            self.conf["name"] = name
+            if self.dev:
+                self.dev["name"] = name
 
     async def start(self, conf: Dict[str, Any], extra: float) -> None:
         self.extra = float(extra)
@@ -284,6 +341,7 @@ class NetSpeaker:
         self.conf = dict(conf)
         self.dev, self.error, self.step, self._want, self._power = None, "", None, None, None
         self.vmax, self._scale, self._early, self._no_eiscp = 100, False, None, False
+        self.muted, self._denon_max = False, DENON_MAX
         try:
             self._server = await asyncio.start_server(self._serve, "0.0.0.0", self._port)
         except OSError:
@@ -346,6 +404,10 @@ class NetSpeaker:
         if self._eiscp and not self._eiscp.is_closing():
             self._eiscp.write(eiscp_frame(f"MVL{step:02X}"))
             await self._eiscp.drain()
+        elif self._denon and not self._denon.is_closing():
+            step = min(step, self._denon_max)
+            self._denon.write(f"MV{step:02d}\r".encode())
+            await self._denon.drain()
         elif self.dev and "RenderingControl" in self.dev["services"]:
             await self._soap("RenderingControl", "SetVolume", Channel="Master", DesiredVolume=step)
         else:
@@ -406,6 +468,7 @@ class NetSpeaker:
                 raise ConnectionError(f"„{self.conf['name']}“ ist im Netzwerk nicht zu finden")
             log.info("Netzwerk-Lautsprecher unter neuer Adresse gefunden: %s", dev["location"])
             self.conf["location"] = dev["location"]
+        dev["name"] = self.conf["name"]     # eigener Name aus den Optionen, sonst der des Geraets
         self.dev = dev
         return dev
 
@@ -577,6 +640,14 @@ class NetSpeaker:
             self._eiscp.write(eiscp_frame("PWR01"))
             log.info("Netzwerk-Lautsprecher: schalte „%s“ ein", dev["name"])
             await asyncio.sleep(3)
+        elif self._power is False and self._denon:
+            self._denon.write(b"ZMON\r")
+            log.info("Netzwerk-Lautsprecher: schalte „%s“ ein", dev["name"])
+            for _ in range(20):
+                await asyncio.sleep(0.5)
+                if self._power:
+                    break
+            await asyncio.sleep(2)      # nimmt direkt nach dem Einschalten noch nichts an
         host = urlsplit(dev["location"])
         assert self._server and self.conf
         port = self._server.sockets[0].getsockname()[1]
@@ -594,6 +665,7 @@ class NetSpeaker:
         log.info("Netzwerk-Lautsprecher: „%s“ verbunden nach %.1f s", dev["name"], time.monotonic() - began)
         alive = quiet = time.monotonic()
         poll_at, errors, unmute_at, state = 0.0, 0, None, ""
+        ours = False        # der Lautsprecher hat unsere Adresse schon gemeldet
         try:
             while True:
                 now = time.monotonic()
@@ -613,6 +685,12 @@ class NetSpeaker:
                     else:
                         if command == "flush":
                             rest = max(0.0, min(15.0, self._ahead()))
+                            if view.state == "play" and rest > BASE_LATENCY + self.extra + 3:
+                                # Beim Aufwachen aus dem Standby hat sich viel angesammelt (Denon: 14 s). Neu verbinden
+                                # dauert ein bis zwei Sekunden, den Rest stumm abzuwarten viel laenger
+                                log.info("Netzwerk-Lautsprecher: %.0f s Rueckstand, verbinde neu", rest)
+                                await self._soap("AVTransport", "Stop")
+                                return False
                             self._queue.clear()
                             if not self.muted or unmute_at:
                                 await self._mute(True)
@@ -641,7 +719,11 @@ class NetSpeaker:
                         if errors > 5:
                             raise ConnectionError(f"„{dev['name']}“ antwortet nicht mehr")
                         continue
-                    if pos.get("TrackURI") and self._token not in pos["TrackURI"]:
+                    if self._token in pos.get("TrackURI", ""):
+                        ours = True
+                    elif pos.get("TrackURI") and not ours and now - began < 15:
+                        continue    # der Denon nennt nach dem Verbinden noch kurz die vorige Adresse
+                    elif pos.get("TrackURI"):
                         log.info("Netzwerk-Lautsprecher: „%s“ spielt jetzt etwas anderes", dev["name"])
                         return True
                     before, state = state, info.get("CurrentTransportState", "")
@@ -688,6 +770,11 @@ class NetSpeaker:
             await self._eiscp.drain()
             if on or not self._upnp_muted:
                 return
+        elif self._denon and not self._denon.is_closing():
+            self._denon.write(b"MUON\r" if on else b"MUOFF\r")
+            await self._denon.drain()
+            if on or not self._upnp_muted:
+                return
         self._upnp_muted = on
         if self.dev and "RenderingControl" in self.dev["services"]:
             await self._soap("RenderingControl", "SetMute", Channel="Master", DesiredMute=int(on))
@@ -714,6 +801,16 @@ class NetSpeaker:
                 self.dev = None if not self._collect else self.dev   # Adresse kann sich geaendert haben
             # Der MRX-5 trennt eine Verbindung, wenn vom selben Rechner eine weitere kommt: gleich wieder da sein
             await asyncio.sleep(1 if isinstance(self.step, int) else 5)
+        elif dev["denon"]:
+            try:
+                await self._denon_loop(urlsplit(dev["location"]).hostname or "", dev["denon"])
+            except (OSError, asyncio.TimeoutError) as exc:
+                log.info("Netzwerk-Lautsprecher: Telnet getrennt (%s)", type(exc).__name__)
+                if self.step is None and "RenderingControl" in dev["services"]:
+                    dev["denon"] = 0    # belegt oder abgeschaltet: Lautstaerke ueber UPnP
+                    return
+                self.dev = None if not self._collect else self.dev
+            await asyncio.sleep(3)
         elif "RenderingControl" in dev["services"]:
             await self._upnp_volume(dev)
         else:
@@ -739,6 +836,48 @@ class NetSpeaker:
             except (ConnectionError, ValueError):
                 errors += 1
             await asyncio.sleep(2 if self.streaming else 10)
+
+    async def _denon_loop(self, host: str, port: int) -> None:
+        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 6)
+        try:
+            self.vmax = 100
+            for q in ("ZM?", "MU?", "MV?"):
+                writer.write(q.encode() + b"\r")
+                await writer.drain()
+                await asyncio.sleep(0.1)
+            buf, asked = b"", False
+            while True:
+                try:
+                    data = await asyncio.wait_for(reader.read(1024), 60 if self._denon else 6)
+                except asyncio.TimeoutError:
+                    if asked or not self._denon:
+                        raise
+                    asked = True     # lange nichts gehoert: Lebenszeichen anfordern
+                    writer.write(b"MV?\r")
+                    continue
+                if not data:
+                    raise ConnectionError("getrennt")
+                asked = False
+                *lines, buf = (buf + data).split(b"\r")
+                buf = buf[-200:]
+                for line in lines:
+                    self._denon_message(line.decode("ascii", "replace").strip())
+                if self.step is not None:
+                    self._denon = writer
+        finally:
+            self._denon = None
+            writer.close()
+
+    def _denon_message(self, msg: str) -> None:
+        m = re.fullmatch(r"MV(MAX )?(\d\d)5?", msg)
+        if m and m.group(1):
+            self._denon_max = min(DENON_MAX, int(m.group(2)))
+        elif m:
+            self._heard(int(m.group(2)))     # dritte Stelle = halbe Stufe
+        elif msg in ("MUON", "MUOFF"):
+            self.muted = msg == "MUON"
+        elif msg in ("ZMON", "ZMOFF"):
+            self._power = msg == "ZMON"
 
     async def _eiscp_loop(self, host: str, port: int) -> None:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 6)

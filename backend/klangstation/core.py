@@ -12,7 +12,7 @@ import time
 import uuid
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
-from urllib.parse import quote as urlquote
+from urllib.parse import quote as urlquote, urlsplit
 
 from . import audio, cdrom, extras, netspeaker, ripper as ripper_mod, shares as shares_mod, sysinfo
 from .airplay import MetadataReader
@@ -326,6 +326,7 @@ class Core:
                         self._mpd_level = int((await self.mpd.dict("status")).get("volume", -1))
                     except (ConnectionError, MPDError, ValueError):
                         self._mpd_level = None
+                conf = dict(conf, name=self._speaker_name(conf["id"], conf["name"]))
                 await self.speaker.start(conf, s.get("net_buffer"))
                 if fresh:
                     await self.speaker.wait_volume(4)   # damit Spotify gleich mit der richtigen Lautstaerke beginnt
@@ -352,14 +353,71 @@ class Core:
         self.speakers_found = await netspeaker.discover(self.speaker.http, self.settings.get("upnp_uuid"))
         return self.speaker_outputs()
 
+    def _speaker_name(self, speaker_id: str, default: str) -> str:
+        return next((k["alias"] for k in self.settings.get("net_known") if k["id"] == speaker_id and k["alias"]), default)
+
+    def _find_speaker(self, speaker_id: str) -> Optional[Dict[str, Any]]:
+        known = self.speakers_found + self.settings.get("net_known") + [self.settings.get("net_speaker") or {}]
+        return next((d for d in known if d.get("id") == speaker_id), None)
+
+    async def add_speaker(self, address: str) -> List[Dict[str, Any]]:
+        """Lautsprecher per IP-Adresse aufnehmen; er bleibt gemerkt, auch wenn ihn die Suche nicht findet."""
+        devices = await netspeaker.probe(self.speaker.http, address, self.settings.get("upnp_uuid"))
+        if not devices:
+            raise ValueError("Unter dieser Adresse antwortet kein UPnP-Lautsprecher")
+        ids = {d["id"] for d in devices}
+        old = {k["id"]: k for k in self.settings.get("net_known")}
+        fresh = [{"id": d["id"], "name": d["name"][:299], "location": d["location"],
+                  "alias": old.get(d["id"], {}).get("alias", "")} for d in devices]
+        known = [k for k in old.values() if k["id"] not in ids] + fresh
+        if len(known) > 30:
+            raise ValueError("Es sind schon zu viele Lautsprecher gemerkt")
+        self.settings.update({"net_known": known})
+        chosen = self.settings.get("net_speaker")
+        for d in devices:
+            if chosen and chosen["id"] == d["id"] and chosen["location"] != d["location"]:   # Geraet hat eine neue Adresse
+                self.settings.update({"net_speaker": dict(chosen, location=d["location"])})
+                if self.speaker.conf and self.speaker.conf["id"] == d["id"]:
+                    self.speaker.conf["location"] = d["location"]
+        self.speakers_found = [d for d in self.speakers_found if d["id"] not in ids] + devices
+        return self.speaker_outputs()
+
+    def name_speaker(self, speaker_id: str, name: str) -> List[Dict[str, Any]]:
+        """Eigener Name in Klangstation; leer = der Name des Geraets."""
+        name = " ".join(name.split())
+        if len(name) > 40:
+            raise ValueError("Der Name darf höchstens 40 Zeichen haben")
+        dev = self._find_speaker(speaker_id)
+        if not dev:
+            raise ValueError("Diesen Lautsprecher kennt Klangstation nicht")
+        known = [k for k in self.settings.get("net_known") if k["id"] != speaker_id]
+        self.settings.update({"net_known": known + [dict({k: dev[k] for k in ("id", "name", "location")}, alias=name)]})
+        if self.speaker.active and self.speaker.conf and self.speaker.conf["id"] == speaker_id:
+            self.speaker.rename(name or dev["name"])
+            self.output = dict(self.output, label=name or dev["name"])
+            self.push()
+        return self.speaker_outputs()
+
+    def remove_speaker(self, speaker_id: str) -> List[Dict[str, Any]]:
+        if self.settings.get("output") == speaker_id:
+            raise ValueError("Dieser Lautsprecher ist gerade die Ausgabe – bitte zuerst eine andere wählen")
+        self.settings.update({"net_known": [k for k in self.settings.get("net_known") if k["id"] != speaker_id]})
+        if (self.settings.get("net_speaker") or {}).get("id") == speaker_id:
+            self.settings.update({"net_speaker": None})
+        self.speakers_found = [d for d in self.speakers_found if d["id"] != speaker_id]
+        return self.speaker_outputs()
+
     def speaker_outputs(self) -> List[Dict[str, Any]]:
-        """Netzwerk-Lautsprecher fuer die Ausgabeliste: gefundene und der gewaehlte."""
-        out = [{"id": d["id"], "label": d["name"], "kind": "net", "channels": 2,
-                "detail": " · ".join(x for x in (d["model"], "Netzwerk (UPnP)") if x)} for d in self.speakers_found]
-        conf = self.settings.get("net_speaker")
-        if conf and conf["id"] not in {o["id"] for o in out}:
-            out.append({"id": conf["id"], "label": conf["name"], "kind": "net", "channels": 2, "detail": "Netzwerk (UPnP)"})
-        return out
+        """Netzwerk-Lautsprecher fuer die Ausgabeliste: gefundene, gemerkte und der gewaehlte."""
+        out: Dict[str, Dict[str, Any]] = {}
+        for d in self.speakers_found + self.settings.get("net_known") + [self.settings.get("net_speaker")]:
+            if not d or d["id"] in out:
+                continue
+            label = self._speaker_name(d["id"], d["name"])
+            detail = (d["name"] if label != d["name"] else "", d.get("model"), "Netzwerk (UPnP)", urlsplit(d["location"]).hostname)
+            out[d["id"]] = {"id": d["id"], "label": label, "name": d["name"], "kind": "net", "channels": 2,
+                            "detail": " · ".join(x for x in detail if x)}
+        return list(out.values())
 
     async def _speaker_view(self) -> netspeaker.View:
         await self.state()
@@ -1433,10 +1491,10 @@ class Core:
         Bei Bit-perfekt hat MPD keinen Regler.
         """
         if self.speaker.active:
-            # MPD steht auf 100 % (siehe _setup_output); der Lautsprecher behaelt seine Lautstaerke, ausser es ist
-            # ausdruecklich eine Startlautstaerke eingestellt
+            # MPD steht auf 100 % (siehe _setup_output); der Lautsprecher behaelt seine Lautstaerke. Die Startlautstaerke
+            # macht ihn hoechstens leiser: 60 % sind an einer kleinen Box normal, an einem Receiver sehr laut
             start = self.settings.get("volume_start")
-            if start is not None and await self.speaker.wait_volume(20) >= 0:
+            if start is not None and await self.speaker.wait_volume(20) > start:
                 await self._phone_volume(start)
             return
         if self.settings.get("bitperfect"):
@@ -2084,13 +2142,13 @@ class Core:
     async def update_settings(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         # Passwort und Freigaben haben eigene Wege (Pruefung, Passwort-Behandlung)
         forbidden = set(changes) & {"auth_hash", "auth_scope", "api_token_hash", "api_token_hint", "shares", "upnp_uuid",
-                                    "alarms", "net_speaker"}
+                                    "alarms", "net_speaker", "net_known"}
         if forbidden:
             raise ValueError("Diese Einstellung lässt sich hier nicht ändern: " + ", ".join(sorted(forbidden)))
         output = changes.get("output")
         if isinstance(output, str) and output.startswith(netspeaker.PREFIX):
             conf = self.settings.get("net_speaker")
-            found = next((d for d in self.speakers_found if d["id"] == output), None)
+            found = self._find_speaker(output)
             if found:
                 self.settings.update({"net_speaker": {k: found[k] for k in ("id", "name", "location")}})
             elif not conf or conf["id"] != output:
@@ -2153,6 +2211,9 @@ class Core:
                 alarms.append(clean_alarm(raw))
             except (ValueError, TypeError, AttributeError):
                 log.warning("Wecker aus der Sicherung uebergangen")
+        known = stored.pop("net_known", None)
+        if known and self.settings.valid("net_known", known):
+            self.settings.update({"net_known": known})
         speaker = stored.pop("net_speaker", None)
         if speaker and self.settings.valid("net_speaker", speaker):
             self.settings.update({"net_speaker": speaker})

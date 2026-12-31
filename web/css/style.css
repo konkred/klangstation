@@ -338,6 +338,9 @@ legend { color: var(--accent); padding: 0 4px; font-weight: bold; }
 .svc-list { margin-top: 12px; display: grid; gap: 4px; }
 .svc { display: flex; justify-content: space-between; padding: 5px 8px; background: #fff; border: 1px solid #d3deee; border-radius: 4px; }
 .svc .st { font-weight: bold; } .svc .st.ok { color: #1f8f3f; } .svc .st.no { color: #b23b3b; } .svc .st.off { color: var(--list-dim); }
+.field.net-add { flex-flow: row wrap; gap: 6px; margin: 8px 0 2px; }
+.net-add input { flex: 1 1 160px; min-width: 0; }
+#net-box label[for=net-name] { margin-bottom: 0; }
 .night-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .night-row input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; min-height: 30px; }
 .upload-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }

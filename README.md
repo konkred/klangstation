@@ -1,7 +1,9 @@
 # Klangstation
 
 Headless-Musik-Streamer mit Weboberfläche für Raspberry Pi und Mini-PCs. Ein Gerät am Verstärker,
-Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet oder PC.
+Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet oder PC. Oder ganz ohne Kabel als
+**[Gateway für Netzwerk-Lautsprecher](#gateway-für-netzwerk-lautsprecher)**: Spotify Connect, AirPlay, Bluetooth, Webradio und die
+eigene Musik auf Lautsprechern und Receivern, die das selbst nicht oder nur schlecht können.
 
 <p align="center">
   <img src="docs/img/wiedergabe.jpg" alt="Oberfläche am PC: Spotify Connect spielt, daneben die Visualisierung" width="100%">
@@ -12,7 +14,7 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
   <img src="docs/img/bibliothek-aero.jpg" alt="Bibliothek im Erscheinungsbild Frutiger Aero" height="300">
 </p>
 
-**Inhalt:** [Funktionen](#funktionen) · [Unterstützte Systeme](#unterstützte-systeme) ·
+**Inhalt:** [Funktionen](#funktionen) · [Gateway](#gateway-für-netzwerk-lautsprecher) · [Unterstützte Systeme](#unterstützte-systeme) ·
 [Installation](#installation) · [Bedienung](#bedienung) · [Fehlersuche](#fehlersuche) ·
 [Technik](#technik) · [API](#api-auszug)
 
@@ -31,7 +33,8 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 | Audio-CD (USB-Laufwerk) | Erkennung per ioctl, Titelliste über MusicBrainz, Wiedergabe per MPD, optional Autoplay |
 | CD rippen | `cdparanoia` (Fehlerkorrektur) + `flac`, mit Tags und Cover, in den internen Speicher oder auf USB |
 | Metadaten & Cover | MusicBrainz + Cover Art Archive, gedrosselt und dauerhaft gecacht |
-| Ausgabegerät | alle ALSA-Geräte (USB-DAC, I²S-HAT, Klinke, HDMI/DisplayPort, PC-Lautsprecher), automatische Wahl (wechselt beim An- und Abstecken), wahlweise bit-perfekt; Lautsprecher im Netzwerk (UPnP); 5.1/7.1-Karten: Stereo auf alle Lautsprecher verteilen |
+| Ausgabegerät | alle ALSA-Geräte (USB-DAC, I²S-HAT, Klinke, HDMI/DisplayPort, PC-Lautsprecher), automatische Wahl (wechselt beim An- und Abstecken), wahlweise bit-perfekt; 5.1/7.1-Karten: Stereo auf alle Lautsprecher verteilen |
+| **Gateway für Netzwerk-Lautsprecher** | spielt alle Quellen auf Lautsprechern und Receivern mit UPnP/DLNA, Lautstärke mit dem Gerät abgeglichen (siehe [Gateway](#gateway-für-netzwerk-lautsprecher)) |
 | Bibliothek | Alben, Interpreten, Genres, neu hinzugefügt, zuletzt gespielt, Ordner, Suche; Lieblingstitel per Stern |
 | Wiedergabelisten | speichern, laden, ab Eintrag abspielen, umbenennen, Einträge entfernen; auch Radiosender |
 | HDMI-CEC | TV beim Abspielen einschalten und Eingang wählen, TV-Fernbedienung, Pause bei TV aus, optional Standby |
@@ -49,6 +52,35 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 | Nachtmodus | Lautstärke im Zeitfenster oder rund um die Uhr begrenzen (nicht bei Spotify und AirPlay, der Wecker ist ausgenommen) |
 | Sichern | Einstellungen, Favoriten, Wecker, Freigaben und Wiedergabelisten als Datei herunterladen und wieder einspielen, ohne Passwörter |
 | Update | einmal am Tag Abfrage bei GitHub, ob es eine neue Version gibt (abschaltbar); installieren per Knopf in der Oberfläche, nie von selbst |
+
+## Gateway für Netzwerk-Lautsprecher
+
+Viele Netzwerk-Lautsprecher und Receiver klingen gut, aber ihre Streaming-Software ist veraltet, hakt oder bekommt keine
+Updates mehr. Klangstation übernimmt dann das Streaming, und das Gerät ist nur noch Lautsprecher:
+
+```
+Spotify Connect ─┐
+AirPlay ─────────┤
+Bluetooth ───────┤                      Heimnetz
+UPnP/DLNA ───────┼─►  Klangstation  ───────────────►  Netzwerk-Lautsprecher
+Webradio ────────┤    (Pi oder PC)     UPnP/DLNA      oder AV-Receiver
+Bibliothek, CD ──┘
+```
+
+* **Kein Audiokabel nötig:** Klangstation kann irgendwo im Heimnetz stehen, der Pi braucht weder DAC noch Verstärker.
+* **Eine Lautstärke:** Der Regler im Handy und im Player stellt direkt den Lautsprecher. Dreht jemand am Gerät, zieht der Player nach.
+* **Schnelle Bedienung:** Pause und Titelsprung gehen direkt an den Lautsprecher. Der Ton selbst kommt etwa ein bis zwei
+  Sekunden verzögert, für Filmton taugt das nicht.
+* **Eine Ausgabe zur Zeit:** Klangstation bespielt den gewählten Lautsprecher, nicht mehrere Räume gleichzeitig.
+
+| Getestet mit | Lautstärke über | Hinweis |
+|---|---|---|
+| Pioneer MRX-5 | eISCP (Onkyo/Pioneer) | wird von der Suche gefunden |
+| Denon AVR-X1800H (HEOS) | Telnet (Denon/Marantz) | per IP-Adresse hinzufügen; schaltet sich beim Abspielen ein, dann etwa 15 Sekunden bis zum Ton |
+
+Andere Geräte sollten gehen, wenn sie WAV über UPnP/DLNA abspielen; die Lautstärke läuft dann über UPnP. Einrichten unter
+*Optionen › Ausgabe*, Einzelheiten unter [Ausgabe](#ausgabe). In Spotify und AirPlay danach immer die Klangstation wählen,
+nicht den Lautsprecher selbst.
 
 ## Unterstützte Systeme
 
@@ -79,7 +111,8 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Tonausgang | Klinke (Pi), HDMI, DisplayPort, PC-Lautsprecher, Laptop-Lautsprecher; 5.1/7.1 nur ohne echte Karte geprüft | USB-DACs und I²S-HATs werden erkannt, sind aber nicht getestet |
 | Fernseher | Fernseher an HDMI (Pi, Laptop), DP-Monitor | CEC am Pi wird nach dem Neuaufsetzen geprüft; am PC braucht CEC einen USB-Adapter |
 | CD-Laufwerk | USB-Laufwerk Samsung SE-218GN | USB-Laufwerk am Pi nur mit Y-Kabel oder aktivem Hub |
-| Bluetooth | eingebaut am Laptop | eingebaut am Pi folgt |
+| Bluetooth | eingebaut am Laptop und am Pi 4 | |
+| Netzwerk-Lautsprecher | Pioneer MRX-5, Denon AVR-X1800H | am Pi 4 im WLAN |
 | WLAN-Stick | Edimax N150 | |
 | USB-Speicher | Sticks mit FAT32, NTFS und exFAT | |
 
@@ -99,8 +132,9 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Herunterfahren aus der Oberfläche | | ✓ | |
 | „Läuft gerade“ | ✓ | ✓ | ✓ |
 | Spotify, AirPlay | ✓ | ✓ | ✓ |
-| Bluetooth mit iPhone | | (kein Adapter) | ✓ |
-| UPnP | | ✓ | |
+| Bluetooth mit iPhone | ✓ | (kein Adapter) | ✓ |
+| UPnP | ✓ | ✓ | |
+| Gateway für Netzwerk-Lautsprecher | ✓ | | |
 | Radio, auch bei Netzausfall | | ✓ | ✓ |
 | Radio aufnehmen, auch bei Netzausfall | | ✓ | |
 | CD abspielen und rippen, auch auf USB | | ✓ | |
@@ -124,7 +158,7 @@ CEC, Freigabe über SMB, Equalizer und die übrigen Punkte.
 ### Voraussetzungen
 
 * ein unterstütztes System (siehe oben) mit Internetzugang und root- bzw. sudo-Rechten
-* ein Audioausgang: Klinke, HDMI/DisplayPort, USB-DAC oder I²S-HAT
+* ein Audioausgang: Klinke, HDMI/DisplayPort, USB-DAC oder I²S-HAT; alternativ ein Netzwerk-Lautsprecher mit UPnP/DLNA
 * optional: USB-CD-Laufwerk, Bluetooth-Adapter, Fernseher mit CEC
 
 ### Schnellstart
@@ -280,9 +314,8 @@ lässt sich der Regler nicht stellen, und was ein Handy über UPnP oder Bluetoot
 wenigen Sekunden zurück.
 
 **Lautsprecher im Netzwerk (UPnP/DLNA):** *Lautsprecher im Netzwerk suchen* findet Lautsprecher und Receiver im Heimnetz, die
-sich danach wie ein Tonausgang wählen lassen. Alle Quellen spielen dann dort, auch Spotify und AirPlay. So wird aus einem
-Gerät mit schlechter eigener Streaming-Software ein guter Lautsprecher. Getestet mit Pioneer MRX-5 und Denon AVR-X1800H; das Gerät muss
-WAV über UPnP abspielen.
+sich danach wie ein Tonausgang wählen lassen. Alle Quellen spielen dann dort, auch Spotify und AirPlay. Wozu das gut ist und
+welche Geräte getestet sind, steht unter [Gateway für Netzwerk-Lautsprecher](#gateway-für-netzwerk-lautsprecher).
 
 * **Hinzufügen per IP-Adresse:** Manche Geräte antworten nicht auf die Suche (z. B. Receiver von Denon). Dann ihre IP-Adresse eintragen
   und *Hinzufügen*; das Gerät bleibt gemerkt. Am besten im Router eine feste Adresse vergeben.

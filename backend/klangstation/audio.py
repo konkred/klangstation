@@ -14,6 +14,9 @@ import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from .netspeaker import CARD as NET_CARD
+from .netspeaker import DEVICE as NET_DEVICE
+
 ASOUND = Path("/proc/asound")
 _CARD_RE = re.compile(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(.+?)\s+-\s+(.*)$")
 
@@ -254,6 +257,8 @@ def list_outputs() -> List[Dict[str, Any]]:
             if not m:
                 continue
             idx, card_id, driver, card_name = m.group(1), m.group(2), m.group(3), m.group(4).strip()
+            if card_id == NET_CARD:
+                continue  # Schleife fuer Netzwerk-Lautsprecher, kein Anschluss
             long_name = lines[i + 1].strip() if i + 1 < len(lines) else card_name
             card_dir = ASOUND / f"card{idx}"
             is_usb = (card_dir / "usbid").exists() or "usb" in driver.lower()
@@ -377,9 +382,11 @@ def mpd_config(*, data_dir: Path, media_root: Path, port: int, device: str, bitp
         output_opts = '    mixer_type     "none"\n    auto_resample  "no"\n    auto_channels  "no"\n    auto_format    "no"\n'
     else:
         output_opts = '    mixer_type     "software"\n'
-        if alsa in (SURROUND_PCM, EQ_PCM):
+        if alsa in (SURROUND_PCM, EQ_PCM) and device != NET_DEVICE:
             # Mehrkanal-Dateien erst zu Stereo zusammenmischen, sonst fehlen ihre Zusatzkanaele in der Verteilung
             output_opts += '    format         "*:*:2"\n'
+        if device == NET_DEVICE:
+            output_opts += '    format         "44100:16:2"\n'   # so liest netspeaker die Schleife aus
     # Dynamische Angleichung gibt es nur als Startoption; ReplayGain und Ueberblenden setzt core zur Laufzeit
     normalization = "yes" if normalize and not bitperfect else "no"
     return f"""# Automatisch erzeugt von Klangstation - Aenderungen werden ueberschrieben
@@ -434,12 +441,14 @@ audio_output {{
 
 def shairport_config(*, name: str, device: str, hook: Path, pipe: Path) -> str:
     alsa = alsa_device(device, False)
+    # Netzwerk-Lautsprecher: der Handyregler stellt das Geraet selbst (core), der Ton bleibt unveraendert
+    volume = '    ignore_volume_control = "yes";\n' if device == NET_DEVICE else ""
     return f"""// Automatisch erzeugt von Klangstation
 general = {{
     name = "{_q(name)}";
     output_backend = "alsa";
     default_airplay_volume = 0.0;  // Vorschlag ans Handy, wenn es selbst keinen Wert mitbringt: volle Lautstaerke
-}};
+{volume}}};
 
 sessioncontrol = {{
     run_this_before_play_begins = "{_q(str(hook))} airplay start";
@@ -481,7 +490,9 @@ def bluealsa_aplay_args(*, device: str) -> List[str]:
 
 
 def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Path, cache: Path,
-                   port: int) -> List[str]:
+                   port: int, volume: Optional[int] = None) -> List[str]:
+    """volume: Lautstaerke des Netzwerk-Lautsprechers. Der Regler im Handy stellt dann das Geraet selbst (core);
+    librespot regelt nur noch ueber 0,1 dB, also praktisch gar nicht ("fixed" wuerde den Regler im Handy sperren)."""
     return [
         "--name", name,
         "--device-type", "speaker",
@@ -490,8 +501,9 @@ def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Pa
         "--format", "S16",
         "--device", f"{sink} {alsa_device(device, False)}",
         "--bitrate", str(bitrate),
-        "--initial-volume", "100",
+        "--initial-volume", str(100 if volume is None else volume),
         "--volume-ctrl", "log",
+        *([] if volume is None else ["--volume-range", "0.1"]),
         "--enable-volume-normalisation",
         "--cache", str(cache),
         "--disable-audio-cache",

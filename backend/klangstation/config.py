@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.31"
+VERSION = "0.2.32"
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -42,6 +42,7 @@ PORT = int(os.environ.get("KS_PORT", "8080"))
 MPD_HOST = "127.0.0.1"
 MPD_PORT = int(os.environ.get("KS_MPD_PORT", "6600"))
 CD_DEVICE = os.environ.get("KS_CD_DEVICE", "/dev/sr0")
+STREAM_PORT = int(os.environ.get("KS_STREAM_PORT", "8095"))  # Ton fuer Netzwerk-Lautsprecher
 SPOTIFY_ZEROCONF_PORT = int(os.environ.get("KS_SPOTIFY_PORT", "4070"))
 
 # Binaries koennen per Umgebung ueberschrieben werden (z. B. selbst gebautes librespot).
@@ -60,6 +61,8 @@ def _default_name() -> str:
 DEFAULTS: Dict[str, Any] = {
     "device_name": _default_name(),
     "output": None,              # ALSA-Geraet, None = automatisch waehlen
+    "net_speaker": None,         # gewaehlter Netzwerk-Lautsprecher {id, name, location}, gehoert zu output "upnp:..."
+    "net_buffer": 0,             # zusaetzlicher Vorrat fuer Netzwerk-Lautsprecher in s (gegen Aussetzer im WLAN)
     "bitperfect": False,         # hw: statt plughw:, kein Software-Mixer in MPD
     "speakers": 2,               # 2 = Stereo, 6 = 5.1, 8 = 7.1 (Stereo auf alle Lautsprecher hochmischen)
     "loudness": "off",           # Lautstaerke angleichen: "off", "replaygain" (Tags) oder "dynamic" (MPD-Normalisierung)
@@ -113,6 +116,10 @@ _HHMM = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 _VALIDATORS = {
     "device_name": lambda v: isinstance(v, str) and 0 < len(v.strip()) <= 40,
     "output": lambda v: v is None or (isinstance(v, str) and len(v) < 200),
+    "net_speaker": lambda v: v is None or (isinstance(v, dict) and set(v) == {"id", "name", "location"}
+                                           and all(isinstance(x, str) and 0 < len(x) < 300 for x in v.values())
+                                           and v["id"].startswith("upnp:") and v["location"].startswith("http://")),
+    "net_buffer": lambda v: v in (0, 1, 2, 4) and not isinstance(v, bool),
     "bitperfect": lambda v: isinstance(v, bool),
     "speakers": lambda v: v in (2, 6, 8),
     "loudness": lambda v: v in ("off", "replaygain", "dynamic"),

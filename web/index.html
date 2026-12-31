@@ -202,6 +202,14 @@
               <legend>Audiogerät</legend>
               <p class="hint">Wähle, wo der Ton herauskommen soll. Alle Quellen (Bibliothek, Radio, CD, AirPlay, Spotify) verwenden dieses Gerät.</p>
               <div id="out-list" class="out-list"></div>
+              <button type="button" class="btn" id="net-search">Lautsprecher im Netzwerk suchen</button>
+              <p class="hint" id="net-msg" aria-live="polite"></p>
+              <div id="net-box" hidden>
+                <label class="field">Zusätzlicher Vorrat
+                  <select name="net_buffer"><option value="0">Keiner (kürzeste Verzögerung)</option><option value="1">1 Sekunde</option><option value="2">2 Sekunden</option><option value="4">4 Sekunden</option></select>
+                </label>
+                <p class="hint">Der Ton kommt bei Netzwerk-Lautsprechern etwa ein bis zwei Sekunden später. Stockt er, hilft mehr Vorrat; die Verzögerung wächst um dieselbe Zeit. Die Lautstärke ist die des Lautsprechers: Regler hier, in Spotify oder AirPlay und das Drehrad am Gerät stellen dieselbe. Nach fünf Minuten ohne Wiedergabe wird der Lautsprecher freigegeben.</p>
+              </div>
               <label class="check"><input type="checkbox" name="bitperfect"> Bit-perfekt (keine Umrechnung, Lautstärke nur am Verstärker)</label>
               <div id="speakers-box" hidden>
                 <label class="field">Lautsprecher
@@ -227,7 +235,7 @@
                   <select name="volume_max"><option value="100">keine</option><option value="10">10 %</option><option value="20">20 %</option><option value="30">30 %</option><option value="40">40 %</option><option value="50">50 %</option><option value="60">60 %</option><option value="70">70 %</option><option value="80">80 %</option><option value="90">90 %</option></select>
                 </label>
               </div>
-              <p class="hint">Mit dieser Lautstärke beginnen Bibliothek, Radio und CD nach dem Einschalten oder einem Neustart. Die Obergrenze gilt immer für Bibliothek, Radio, CD, UPnP und Bluetooth, auch für den Wecker; Spotify und AirPlay regelst du am Handy.</p>
+              <p class="hint">Mit dieser Lautstärke beginnen Bibliothek, Radio und CD nach dem Einschalten oder einem Neustart. Die Obergrenze gilt immer für Bibliothek, Radio, CD, UPnP und Bluetooth, auch für den Wecker; Spotify und AirPlay regelst du am Handy. Bei einem Netzwerk-Lautsprecher gilt sie für alle Quellen.</p>
               <h4 class="subhead">Equalizer</h4>
               <label class="check"><input type="checkbox" name="eq_enabled"> Klang mit dem Equalizer anpassen</label>
               <div id="eq-box">
@@ -377,7 +385,7 @@
                 <summary>Erste Schritte</summary>
                 <ul>
                   <li>Klangstation spielt die Musik auf dem Gerät, an dem die Lautsprecher hängen, nicht im Handy oder PC. Handy und PC sind nur die Fernbedienung, beliebig viele gleichzeitig.</li>
-                  <li>Unter <b>Optionen › Ausgabe</b> wählst du, wo der Ton herauskommt (Klinke, HDMI, USB-DAC …).</li>
+                  <li>Unter <b>Optionen › Ausgabe</b> wählst du, wo der Ton herauskommt (Klinke, HDMI, USB-DAC, Lautsprecher im Netzwerk …).</li>
                   <li>Musik kommt aus der <b>Bibliothek</b> (USB-Sticks, Netzwerkfreigaben, gerippte CDs), aus dem <b>Radio</b>, von einer <b>CD</b> oder vom Handy über AirPlay, Spotify, UPnP oder Bluetooth.</li>
                   <li>Die Lämpchen oben rechts zeigen, welche Dienste laufen; das leuchtende spielt gerade.</li>
                 </ul>

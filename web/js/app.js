@@ -188,7 +188,7 @@ function render() {
   const playing = n.state === "play";
 
   $("#tb-device").textContent = S.device_name;
-  $("#tb-output").textContent = "Ausgabe: " + (S.output || "–");
+  $("#tb-output").textContent = "Ausgabe: " + (S.output || "–") + (S.speaker && S.speaker.error ? " (nicht erreichbar)" : "");
   const sv = S.services || {};
   const lamp = (name, label, key) => {
     const s = sv[key] || {};
@@ -219,9 +219,10 @@ function render() {
   const seek = $("#seek");
   seek.disabled = remote || n.kind === "bluetooth" || !n.duration;
   const vol = $("#vol");
-  // Bei AirPlay/Spotify zeigt der Regler die Lautstärke des Handys nur an
-  vol.disabled = remote || S.volume < 0;
-  vol.title = remote ? "Lautstärke wird am Handy eingestellt" : "Lautstärke";
+  // Bei AirPlay/Spotify zeigt der Regler die Lautstärke des Handys nur an - außer am Netzwerk-Lautsprecher
+  const phoneVol = remote && !S.speaker;
+  vol.disabled = phoneVol || S.volume < 0;
+  vol.title = phoneVol ? "Lautstärke wird am Handy eingestellt" : "Lautstärke";
   if (!vol.matches(":active") && S.volume >= 0) { vol.value = S.volume; paintRange(vol); }
   $("#vol-icon").setAttribute("href", S.volume === 0 ? "#i-mute" : "#i-vol");
 
@@ -1083,7 +1084,7 @@ $("#cd-autoplay").onchange = async (ev) => {
 };
 
 /* =========================================================== Optionen */
-const KIND_TXT = { usb: "USB", hdmi: "HDMI", analog: "Analog", i2s: "DAC", other: "ALSA" };
+const KIND_TXT = { usb: "USB", hdmi: "HDMI", analog: "Analog", i2s: "DAC", net: "Netz", other: "ALSA" };
 
 let settingsTab = "out";
 segTabs($("#set-tabs"), (tab) => {
@@ -1197,6 +1198,9 @@ function updateSpeakers() {
   const out = speakerOutputs.list.find((o) => o.id === id) || {};
   const ch = out.channels || 0;
   const sel = f.elements.speakers;
+  const net = String(id || "").startsWith("upnp:");
+  $("#net-box").hidden = !net;
+  f.elements.bitperfect.disabled = net;
   const bp = f.elements.bitperfect.checked;
   $("#speakers-box").hidden = ch < 6;
   for (const opt of sel.options) opt.disabled = +opt.value > ch;
@@ -1210,6 +1214,14 @@ function updateSpeakers() {
       : "";
 }
 
+function outRow(o, selected, active) {
+  return `
+    <label class="out"><input type="radio" name="output" value="${esc(o.id)}" ${selected === o.id ? "checked" : ""}>
+      <span class="kind ${o.kind}">${o.id ? KIND_TXT[o.kind] || "ALSA" : "Auto"}</span>
+      <span>${esc(o.label)} ${o.id && o.id === active.id ? '<span class="cur">· aktiv</span>' : ""}<small>${esc(o.detail)}${o.channels > 2 ? ` · ${o.channels > 8 ? "bis " + o.channels : o.channels} Kanäle` : ""}${o.id ? " · " + esc(o.id) : ""}</small></span>
+    </label>`;
+}
+
 function fillSettings(res) {
   const f = $("#settings-form");
   const s = res.settings;
@@ -1220,12 +1232,10 @@ function fillSettings(res) {
   }
   const active = res.active_output || {};
   const outs = [{ id: "", label: "Automatisch wählen", detail: "USB-DAC › I²S-DAC › Analog › HDMI", kind: "other" }].concat(res.outputs);
-  $("#out-list").innerHTML = outs.map((o) => `
-    <label class="out"><input type="radio" name="output" value="${esc(o.id)}" ${(s.output || "") === o.id ? "checked" : ""}>
-      <span class="kind ${o.kind}">${o.id ? KIND_TXT[o.kind] || "ALSA" : "Auto"}</span>
-      <span>${esc(o.label)} ${o.id && o.id === active.id ? '<span class="cur">· aktiv</span>' : ""}<small>${esc(o.detail)}${o.channels > 2 ? ` · ${o.channels > 8 ? "bis " + o.channels : o.channels} Kanäle` : ""}${o.id ? " · " + esc(o.id) : ""}</small></span>
-    </label>`).join("");
+  $("#out-list").innerHTML = outs.map((o) => outRow(o, s.output || "", active)).join("");
   speakerOutputs = { list: res.outputs, active, surround: res.surround || 2 };
+  $("#net-search").disabled = !res.net_ready;
+  if (!res.net_ready) $("#net-msg").textContent = "Netzwerk-Lautsprecher gehen hier noch nicht: Das Kernel-Modul snd-aloop fehlt. Ein Update über den Installer richtet es ein.";
   updateSpeakers();
   renderEq(res);
   const SVC = { mpd: "Player (MPD)", airplay: "AirPlay (shairport-sync)", spotify: "Spotify Connect (librespot)",
@@ -1885,6 +1895,24 @@ $("#upload-close").onclick = () => {
   $("#upload-modal").hidden = true;
 };
 
+$("#net-search").onclick = async () => {
+  const btn = $("#net-search"), msg = $("#net-msg");
+  btn.disabled = true;
+  msg.textContent = "Suche läuft …";
+  try {
+    const { speakers } = await post("/api/speakers/search", {});
+    // nur die Liste ergänzen: andere, noch nicht gespeicherte Änderungen im Formular bleiben
+    const known = new Set($$("#out-list input").map((i) => i.value));
+    const fresh = speakers.filter((o) => !known.has(o.id));
+    $("#out-list").insertAdjacentHTML("beforeend", fresh.map((o) => outRow(o, "", {})).join(""));
+    speakerOutputs.list = speakerOutputs.list.concat(fresh);
+    msg.textContent = !speakers.length ? "Kein Lautsprecher gefunden. Ist er eingeschaltet und im selben Netzwerk?"
+      : fresh.length ? `${fresh.length === 1 ? "Ein neuer Lautsprecher" : fresh.length + " neue Lautsprecher"} gefunden – oben auswählen und übernehmen.`
+        : "Keine neuen Lautsprecher gefunden.";
+  } catch (e) { msg.textContent = ""; }
+  btn.disabled = false;
+};
+
 $("#settings-form").addEventListener("change", (ev) => {
   if (ev.target.name === "output" || ev.target.name === "bitperfect") updateSpeakers();
   if (ev.target.name === "bitperfect" || ev.target.name === "eq_enabled") updateEq();
@@ -1898,7 +1926,7 @@ $("#settings-form").addEventListener("submit", async (ev) => {
     if (!el.name || (el.name !== "output" && !(el.name in settings))) continue;
     if (el.type === "checkbox") data[el.name] = el.checked;
     else if (el.type === "radio") { if (el.checked) data.output = el.value || null; }
-    else if (["spotify_bitrate", "cec_standby_minutes", "crossfade", "speakers", "night_limit", "volume_max"].includes(el.name)) data[el.name] = +el.value;
+    else if (["spotify_bitrate", "cec_standby_minutes", "crossfade", "speakers", "night_limit", "volume_max", "net_buffer"].includes(el.name)) data[el.name] = +el.value;
     else if (el.name === "volume_start") data[el.name] = el.value === "" ? null : +el.value;
     else data[el.name] = el.value;
   }

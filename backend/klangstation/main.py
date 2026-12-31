@@ -23,7 +23,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from http.cookies import SimpleCookie
 from urllib.parse import urlsplit
 
-from . import audio, extras, sysinfo
+from . import audio, extras, netspeaker, sysinfo
 from .auth import COOKIE, MAX_AGE, check_password, hash_password
 from .config import VERSION, WEB_DIR
 from .core import Core
@@ -458,11 +458,16 @@ async def cd_rip_cancel(request):
 async def settings_endpoint(request):
     if request.method == "POST":
         await core.update_settings(await body(request))
-    return ok({"settings": core.settings.public(), "outputs": audio.list_outputs(),
+    return ok({"settings": core.settings.public(), "outputs": audio.list_outputs() + core.speaker_outputs(),
+               "net_ready": netspeaker.card_present(),
                "active_output": core.output, "surround": core.surround, "services": core.services(), "cec": core.cec.public(),
                "eq": {"available": audio.eq_available(), "active": audio.eq_active(), "bands": audio.EQ_BANDS},
                "shares": core.shares_public(), "version": VERSION,
                "system": dict(await asyncio.to_thread(sysinfo.info), memory=await core.memory_info())})
+
+
+async def speakers_search(request):
+    return ok({"speakers": await core.search_speakers()})
 
 
 async def backup_get(request):
@@ -805,6 +810,7 @@ routes = [
     Route("/api/cd/eject", cd_eject, methods=["POST"]),
     Route("/api/cd/rip", cd_rip, methods=["GET", "POST"]),
     Route("/api/cd/rip/cancel", cd_rip_cancel, methods=["POST"]),
+    Route("/api/speakers/search", speakers_search, methods=["POST"]),
     Route("/api/settings", settings_endpoint, methods=["GET", "POST"]),
     Route("/api/backup", backup_get),
     Route("/api/backup/restore", backup_restore, methods=["POST"]),

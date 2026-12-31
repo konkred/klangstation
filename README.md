@@ -31,7 +31,7 @@ Aktivlautsprecher oder Fernseher, bedient über den Browser von Handy, Tablet od
 | Audio-CD (USB-Laufwerk) | Erkennung per ioctl, Titelliste über MusicBrainz, Wiedergabe per MPD, optional Autoplay |
 | CD rippen | `cdparanoia` (Fehlerkorrektur) + `flac`, mit Tags und Cover, in den internen Speicher oder auf USB |
 | Metadaten & Cover | MusicBrainz + Cover Art Archive, gedrosselt und dauerhaft gecacht |
-| Ausgabegerät | alle ALSA-Geräte (USB-DAC, I²S-HAT, Klinke, HDMI/DisplayPort, PC-Lautsprecher), automatische Wahl (wechselt beim An- und Abstecken), wahlweise bit-perfekt; 5.1/7.1-Karten: Stereo auf alle Lautsprecher verteilen |
+| Ausgabegerät | alle ALSA-Geräte (USB-DAC, I²S-HAT, Klinke, HDMI/DisplayPort, PC-Lautsprecher), automatische Wahl (wechselt beim An- und Abstecken), wahlweise bit-perfekt; Lautsprecher im Netzwerk (UPnP); 5.1/7.1-Karten: Stereo auf alle Lautsprecher verteilen |
 | Bibliothek | Alben, Interpreten, Genres, neu hinzugefügt, zuletzt gespielt, Ordner, Suche; Lieblingstitel per Stern |
 | Wiedergabelisten | speichern, laden, ab Eintrag abspielen, umbenennen, Einträge entfernen; auch Radiosender |
 | HDMI-CEC | TV beim Abspielen einschalten und Eingang wählen, TV-Fernbedienung, Pause bei TV aus, optional Standby |
@@ -215,6 +215,7 @@ sowie die Musik in `/media/klangstation/Lokal` bleiben erhalten.
 | 5353/udp (mDNS) | `.local`-Namen, AirPlay- und Spotify-Erkennung |
 | 5000/tcp, 6001–6011/udp | AirPlay |
 | 4070/tcp | Spotify Connect |
+| 8095/tcp | Ton für Netzwerk-Lautsprecher (nur, solange einer als Ausgabe gewählt ist) |
 | 1900/udp, 49494–49504/tcp | UPnP/DLNA |
 
 ### Was der Installer macht
@@ -245,6 +246,9 @@ sowie die Musik in `/media/klangstation/Lokal` bleiben erhalten.
   (`/etc/sysctl.d/90-klangstation.conf`, `arp_ignore=1`, `arp_announce=2`). Sonst „beansprucht“ der WLAN-Adapter die Adresse
   des Kabels, und das Gerät ist nach dem Verbinden mit dem WLAN unter seiner alten IP nicht mehr erreichbar. Rückgängig: Datei löschen.
 
+* Netzwerk-Lautsprecher: lädt das Kernel-Modul `snd-aloop` als Karte `KSNet` (`/etc/modules-load.d/klangstation.conf`,
+  `/etc/modprobe.d/klangstation.conf`). Rückgängig: beide Dateien löschen und neu starten.
+
 ## Bedienung
 
 Eine Kurzanleitung zu allen Funktionen steht in der Oberfläche unter *Optionen › Hilfe*.
@@ -274,6 +278,21 @@ bekommt 100 % als Vorschlag (das Handy kann seinen eigenen Wert mitbringen). Die
 Verstärker. Die *Obergrenze* gilt immer für Bibliothek, Radio, CD, UPnP und Bluetooth, auch für den Wecker; höher
 lässt sich der Regler nicht stellen, und was ein Handy über UPnP oder Bluetooth lauter stellt, holt Klangstation nach
 wenigen Sekunden zurück.
+
+**Lautsprecher im Netzwerk (UPnP/DLNA):** *Lautsprecher im Netzwerk suchen* findet Lautsprecher und Receiver im Heimnetz, die
+sich danach wie ein Tonausgang wählen lassen. Alle Quellen spielen dann dort, auch Spotify und AirPlay. So wird aus einem
+Gerät mit schlechter eigener Streaming-Software ein guter Lautsprecher. Getestet nur mit einem Pioneer MRX-5; das Gerät muss
+WAV über UPnP abspielen.
+
+* **Verzögerung:** Der Ton kommt etwa ein bis zwei Sekunden später, Zeit und Liedtext sind entsprechend verschoben. Pause und
+  Titelsprung gehen direkt an den Lautsprecher und wirken fast sofort. Stockt der Ton im WLAN, hilft *Zusätzlicher Vorrat*.
+* **Lautstärke:** Es gilt die des Lautsprechers. Der Regler im Player, in Spotify und AirPlay stellt sie direkt, am Gerät
+  Verstelltes erscheint im Player. Bei Geräten von Onkyo/Pioneer läuft das über eISCP und wirkt sofort, sonst über UPnP. Grenze:
+  Dreht jemand am Gerät, während Spotify oder AirPlay verbunden ist, zieht der Regler im Handy nicht mit. UPnP- und
+  Bluetooth-Apps regeln zusätzlich ihren eigenen Pegel. Obergrenze und Nachtmodus gelten hier für alle Quellen.
+* **Freigabe:** Nach fünf Minuten ohne Wiedergabe gibt Klangstation den Lautsprecher frei. Danach dauert der erste Ton einige
+  Sekunden. Startet dort jemand etwas anderes, funkt Klangstation nicht dazwischen, bis du neu abspielst.
+* *Bit-perfekt* und 5.1/7.1 gibt es hier nicht, der Ton geht mit 44,1 kHz und 16 Bit über das Netz.
 
 **Equalizer:** Zehn Bänder von 31 Hz bis 16 kHz (±12 dB) mit Voreinstellungen wie *Mehr Bass* oder *Sprache*. Er gilt für
 alle Quellen, auch AirPlay, Spotify und Bluetooth, und sitzt vor dem Hochmischen auf 5.1/7.1. Die Regler wirken sofort;
@@ -447,6 +466,8 @@ systemctl status ks-netmount.socket # Hilfsdienst für Freigaben
   WLAN-Modus.
 * **Kein Ton:** Unter *Optionen › Ausgabe* den richtigen Ausgang wählen. Hinter HDMI-/DP-Ausgängen steht,
   ob ein Monitor angeschlossen ist. Ob ALSA selbst Ton ausgibt: `speaker-test -D plughw:CARD=<Karte>,DEV=<n> -c 2 -l 1`.
+* **Netzwerk-Lautsprecher bleibt stumm oder stockt:** Den Grund nennt der Player. Hängt die Software des Lautsprechers, hilft es, ihn
+  kurz vom Strom zu trennen. Ist eine Firewall aktiv, muss Port 8095/tcp offen sein (macht der Installer).
 * **Kein Ton über HDMI am Pi:** Monitor muss beim Booten angeschlossen sein. Klangstation verwendet für `vc4hdmi`
   automatisch `default:CARD=…`.
 * **Klinke am Pi fehlt:** In `/boot/firmware/config.txt` muss `dtparam=audio=on` stehen.
@@ -486,6 +507,7 @@ Browser ──HTTP/WebSocket──► Klangstation (Python, Starlette, Benutzer 
                               ├─ startet & überwacht ─► gmediarender    (UPnP/DLNA, Abfrage per SOAP)
                               ├─ startet & überwacht ─► bluealsa-aplay  (Bluetooth; bluealsa läuft als Systemdienst)
                               ├─ startet bei Bedarf  ─► cdparanoia/flac (CD rippen)
+                              ├─ HTTP, UPnP, eISCP   ─► Netzwerk-Lautsprecher (Ton aus der ALSA-Schleife KSNet per arecord)
                               ├─ Socket (root)       ─► ks-netmount     (Freigaben einhängen, auf USB speichern)
                               ├─ D-Bus: BlueZ + bluealsa (Kopplung, AVRCP, Zustand)
                               ├─ /dev/sr0 ioctl        (CD-Erkennung, Disc-ID, Auswerfen)
@@ -594,6 +616,7 @@ UPnP/DLNA-Renderer und einen Bluetooth-Empfänger mit, damit erreicht man prakti
 | GET/POST | `/api/tv` · `/api/tv/show` | „Läuft gerade“-Bildschirm |
 | POST | `/api/sleep` `{minutes}` | Schlummer-Timer (`0` = aus, `"track"` = Titelende) |
 | GET/POST | `/api/alarms` · `/api/alarms/{save,toggle,remove,test}` | Wecker |
+| POST | `/api/speakers/search` | Lautsprecher im Netzwerk suchen (UPnP, eISCP) |
 | GET/POST | `/api/settings` | Einstellungen, Ausgabegeräte, Dienststatus |
 | GET | `/api/silence.wav?s=` | stille Tonspur für den Sperrbildschirm (`s` Sekunden, mit Range) |
 | GET/POST | `/api/bluetooth` · `/api/bluetooth/{pairing_on,pairing_off,disconnect,remove}` `{path}` | Bluetooth |

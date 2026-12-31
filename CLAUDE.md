@@ -25,7 +25,7 @@ was nicht im Code steht: Absprachen, Testgeräte, Arbeitsweise, Lehren aus der F
 * `backend/klangstation/` – App. `core.py` ist die Zentrale (Quellen, Ausgabe, CD, Rippen, Freigaben, Wächter),
   `main.py` die HTTP-/WebSocket-Routen, `recorder.py` Radio-Aufnahmen, `logos.py` Senderlogos (Zwischenspeicher), `audio.py` ALSA-Erkennung und Konfigurationen für mpd/shairport/
   librespot/gmediarender/bluealsa-aplay, `network.py` Netzwerk (liest per nmcli/ip/ss), `lyrics.py` Liedtexte (`.lrc`, LRCLIB), `timers.py` Schlummer-Timer und
-  Wecker, `weather.py` Wetter für den Ruhebildschirm (Open-Meteo), `sysinfo.py` Hardware und OS für Optionen › Info.
+  Wecker, `netspeaker.py` UPnP-Lautsprecher als Ausgabe (WAV-Stream aus `snd-aloop`, Lautstärke per eISCP), `weather.py` Wetter für den Ruhebildschirm (Open-Meteo), `sysinfo.py` Hardware und OS für Optionen › Info.
 * `web/` – Oberfläche (`index.html`, `js/app.js`, `css/style.css`) und „Läuft gerade“ unter `/tv` (`tv.html`,
   `js/tv.js`, `css/tv.css`). Themes liegen je in einer eigenen Datei (`css/theme-<name>.css`, `css/tv-<name>.css`) und
   greifen nur unter `html[data-theme=…]`: die Oberfläche merkt sich das Theme pro Browser (localStorage, „auto“ =
@@ -60,6 +60,8 @@ laptop-spezifische Neuerungen kommen (Deckel, Akku, eingebautes Display, Laptop-
 | Raspberry Pi zu Hause (Hostname `raspberrypi`), Raspberry Pi OS (Debian 13 trixie) mit Desktop, aarch64 | `ssh pi@raspberrypi` (SSH-Key) | sudo ohne Passwort; Fernseher mit CEC an HDMI 0; **Desktop: Installer lehnt seit 0.2.18 ab** – für weitere Tests Pi OS Lite neu aufsetzen (mit dem Nutzer) |
 | Raspberry Pi 4 (4 GB) unterwegs (Hostname `KlangStation-PiLite`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@192.168.8.170` (SSH-Key, mobiler Reise-Router) | sudo ohne Passwort; Fernseher an HDMI 0; Synology dort nicht erreichbar |
 | Dell Latitude 5501 (Hostname `Dell-Latitude-KlangTest`, i5-9400H, 32 GB), Debian 13.7 ohne Desktop, x86_64 – **nur für laptop-spezifische Neuerungen** | `ssh debiandell@10.0.0.174` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; WLAN (Intel CNVi) über ifupdown/wpa_supplicant, nicht NetworkManager; HDA-Treiber (ALC3204 + Intel-HDMI), kein SOF |
+| Raspberry Pi 4 (4 GB) Küche (Hostname `KlangStation-Kueche`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@10.0.0.88` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; Gateway für den MRX-5, seit 31.12.2026 |
+| Pioneer MRX-5 („Lautsprecher in der Küche“) | `10.0.0.25` (Kabel) | Netzwerk-Lautsprecher: UPnP 8888, eISCP 60128, Cast 8009; steht im Wohnbereich – Ton nur mit dem Nutzer |
 | NFS auf dem Laptop | `192.168.8.155:/mnt/nfsshare` (vom Nutzer angelegt, Adresse im Reise-Netz per DHCP) | Testalben von Claude nach den Tests gelöscht, Freigabe ist leer |
 | Synology | `//10.0.0.15/Musik` (am Pi als „Synology Test2“, ~930 Titel); früher `//10.0.0.10/TestMusik` | Zugangsdaten trägt der Nutzer selbst in der Oberfläche ein |
 
@@ -216,6 +218,26 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Logo-Adresse bekannt wird (erst beim Abspielen gemerkt – sonst blieb das Logo nach dem ersten Fehlschlag einen Tag weg).
 * **„Davor lief“ nur mit „Interpret - Titel“:** Viele Sender schicken anfangs eine Kennung („80s80s Digital Web“) oder Werbung.
 
+### Netzwerk-Lautsprecher (UPnP, Pioneer MRX-5)
+
+* **Suche:** Der MRX-5 antwortet nicht auf SSDP nach `MediaRenderer`, wohl aber auf die eISCP-Rundfrage (UDP 60128, `!xECNQSTN`) →
+  beide Wege, Beschreibung unter `http://<IP>:8888/upnp_descriptor_0`.
+* **`Play` direkt nach `SetAVTransportURI`** lehnt er mit 701 ab, bis er umgeschaltet hat → wiederholen.
+* **Bei Pause keine Daten nachschicken**, sonst spielt er nach einigen Sekunden von selbst weiter.
+* **Hängt sich auf:** UPnP antwortet 501 mit `Location: (null)`, Wiedergabe in Zeitlupe, Cast-Start 45 s → nur Strom weg hilft.
+  96 kHz/24 Bit stocken, 44,1 kHz/16 Bit läuft. Google Cast ginge auch (2,8 s Verzögerung), der Nutzer will UPnP.
+* **eISCP-Lautstärke** (`MVL`) ist hexadezimal in Stufen des Geräts (MRX-5: 0–35, `volmax` aus `NRIQSTN`). Ohne `volmax` nicht
+  umrechnen (zu laut) → dann UPnP. Änderungen am Drehrad kommen auf jeder offenen Verbindung von selbst.
+* **Stumm nicht per UPnP:** `SetMute 1` stellt den MRX-5 auf Lautstärke 0, `SetMute 0` auf einen alten, gemerkten Wert → `AMT01`/`AMT00`.
+  Jedes `MVL` hebt `AMT` auf (stumme Tests: erst Lautstärke, dann `AMT01`).
+* **Zweite eISCP-Verbindung vom selben Rechner** trennt die von Klangstation (neu nach 1 s) → Prüfskripte vom Laptop aus.
+* **snd-aloop:** Wer die Schleife zuerst öffnet, bestimmt das Format → `arecord` muss vor den Quellen laufen. `index=-2`, sonst wird
+  sie die Standardkarte.
+* **Doppelte Lautstärke:** Handyregler stellt den Lautsprecher, darum shairport-sync `ignore_volume_control`, librespot
+  `--volume-range 0.1` (`fixed` sperrt den Regler im Handy). librespot kann dem Handy keine neue Lautstärke melden → nach dem
+  Drehen am Gerät wird es neu gestartet, wenn Spotify nicht verbunden ist. Der erste Wert von AirPlay macht nie lauter.
+* `snd-aloop` ist seit 0.2.32 überall als `KSNet` geladen: Tests mit eigener Schleife brauchen vorher `modprobe -r snd-aloop`.
+
 ### Kiosk und Oberfläche
 
 * **Handy-Layout (≤ 700 px):** `.frame` ist `display: contents`, Navigation als Leiste unten (Zeile 4 im Raster von
@@ -344,8 +366,6 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Thin Client:** Bluetooth geht dort nicht (kein Adapter).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
   Klangstations eigene Quellen geben sich das Gerät gegenseitig frei; ohne Desktop kommt der Fall praktisch nicht vor.
-* **Vertauschte MusicBrainz-Anfragen (0.2.30):** behoben über die AirPlay-Metadaten (siehe Lehren); mit iPhone noch nicht geprüft
-  (Spotify → AirPlay und Titelsprünge, Protokoll auf `MusicBrainz-Anfrage` mit fremden Paaren durchsehen).
 * **iPhone-Cover über AirPlay abgeschnitten** (shairport-sync 4.3.7 aus Debian, siehe Lehren): evtl. mit neuerer shairport-sync
   prüfen; bis dahin MusicBrainz.
 * Mit Ton im Alltag (Nutzer): echter Wecker über Nacht mit Radiosender; Radio im Sperrbildschirm; Hochladen vom iPhone und
@@ -530,6 +550,17 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Senders während der Wiedergabe: REC oben rechts, Wiedergabe läuft weiter (15,2 s in 15 s).
 * Update-Knopf echt (29.11., vom Nutzer in der Oberfläche gedrückt): 0.2.27 → 0.2.29 über GitHub in 29 s, EXIT 0, alle Dienste und
   Kiosk laufen, keine Warnungen.
+
+**Küchen-Pi (Pi 4, Pi OS Lite) mit Pioneer MRX-5, 31.12.2026** (0.2.32)
+
+* `install.sh` über 0.2.31: 54 s, EXIT 0, `KSNet` geladen. Suche findet den MRX-5 (per eISCP), der eigene Empfänger ist ausgeblendet.
+* Stumm: Start ~3 s, Pause 0,6 s (12 s gehalten), Weiter 0,5 s, Titelsprung nach 0,2–0,3 s stumm (`AMT`), Verzögerung 1–2,6 s.
+  Lautstärke Player → Box und Box → Player je ~0,1 s; verbindet nach Neustart von Klangstation von selbst.
+* Spotify mit iPhone (laut Nutzer): Ton, Regler stimmt mit der Box überein. Vorher stand er auf 0: Änderungen über den Player gingen
+  nicht an librespot (nur das Drehrad) → jede Änderung löst den Abgleich aus, Startwert nie 0 (librespot schaltet sonst selbst stumm).
+* Mit nachgestellter Box: andere App übernimmt, Box weg und wieder da, Freigabe nach Stille, Obergrenze, Wecker, Sicherung.
+* Noch offen: AirPlay, Radio, Bluetooth und UPnP vom Handy über den MRX-5; Neustart des Pi; Dauerlauf 90 min; Freigabe nach
+  5 min an der echten Box; ob bei Pause bis ~1,5 s Musik fehlen (Verzögerung sinkt danach von 2,6 auf 1 s).
 
 ### Behobene Fehler
 

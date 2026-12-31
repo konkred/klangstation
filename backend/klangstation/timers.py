@@ -227,7 +227,7 @@ class Timers:
             await self._fade_step(left / FADE_OUT)
 
     async def _fade_step(self, factor: float) -> None:
-        if self.core.source not in VOLUME_SOURCES:
+        if not self.core.volume_adjustable():
             return
         state = await self.core.state()
         vol = state.get("volume", -1)
@@ -323,9 +323,19 @@ class Timers:
             self._ramp = None
 
     async def _setvol(self, volume: int) -> bool:
+        volume = min(volume, self.core.settings.get("volume_max"))
         try:
-            await self.core.mpd.run("setvol", min(volume, self.core.settings.get("volume_max")))
+            if self.core.speaker.active:
+                await self.core.speaker.set_volume(volume)
+            else:
+                await self.core.mpd.run("setvol", volume)
             return True
+        except ValueError:
+            return False
+        except ConnectionError:
+            if self.core.speaker.active:
+                return False  # Lautsprecher nicht erreichbar: ohne Rampe wecken
+            raise
         except MPDError:
             return False  # z. B. Bit-perfekt ohne Mixer: Lautstaerke nur am Verstaerker
 
@@ -374,7 +384,7 @@ class Timers:
                 self.ringing = None
                 self.core.push()
                 return
-            vol = int(status.get("volume", -1))
+            vol = self.core.speaker.volume if self.core.speaker.active else int(status.get("volume", -1))
             if vol >= 0 and vol != last:
                 return  # von Hand verstellt
             if last >= target:

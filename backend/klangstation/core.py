@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 from urllib.parse import quote as urlquote
 
-from . import audio, cdrom, extras, ripper as ripper_mod, shares as shares_mod, sysinfo
+from . import audio, cdrom, extras, netspeaker, ripper as ripper_mod, shares as shares_mod, sysinfo
 from .airplay import MetadataReader
 from .auth import Auth
 from .bluetooth import Bluetooth
@@ -21,7 +21,7 @@ from .cache import Cache
 from .cec import Cec
 from .config import (BIN_BLUEALSA_APLAY, BIN_GMEDIARENDER, BIN_LIBRESPOT, BIN_MPD, BIN_SHAIRPORT, CD_DEVICE,
                      COVER_DIR, DATA_DIR, HOOK_PATH, MEDIA_ROOT, MPD_HOST, MPD_PORT, PORT, RUN_DIR, SPOTIFY_SINK,
-                     SPOTIFY_ZEROCONF_PORT, WEB_BUILD, Settings)
+                     SPOTIFY_ZEROCONF_PORT, STREAM_PORT, WEB_BUILD, Settings)
 from .daemons import Daemon
 from .logos import StationLogos
 from .lyrics import Lyrics
@@ -107,6 +107,14 @@ class Core:
         self.source = "idle"
         self.output: Dict[str, str] = {}
         self.surround = 2
+        # Netzwerk-Lautsprecher (UPnP) als Ausgabe: seine Lautstaerke gilt dann fuer alle Quellen
+        self.speaker = netspeaker.NetSpeaker(self._speaker_view, self._on_speaker_volume, self.push, STREAM_PORT)
+        self.speakers_found: List[Dict[str, Any]] = []
+        self._view = netspeaker.View("stop", ("", ""), None)
+        self._mpd_level: Optional[int] = None       # MPD-Regler vor dem Wechsel auf den Lautsprecher
+        self._spotify_level: Optional[int] = None   # Regler, den das Handy gerade zeigt
+        self._airplay_level: Optional[int] = None   # dito AirPlay, None = noch nichts gemeldet
+        self._spotify_sync = 0
         self.spotify: Dict[str, Any] = {}
         self.airplay_active = False
         self._airplay_gen = 0  # zaehlt AirPlay-Start/-Ende, damit ein verspaetetes Ende ins Leere laeuft
@@ -171,6 +179,7 @@ class Core:
 
     async def stop(self) -> None:
         await self.ripper.cancel()
+        await self.speaker.close()
         for task in self._tasks:
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
@@ -194,10 +203,11 @@ class Core:
 
     async def apply_audio(self, which=("mpd", "airplay", "spotify", "upnp", "bluetooth", "cec")) -> None:
         s = self.settings
-        self.output = audio.resolve(s.get("output"))
-        dev = self.output["id"]
+        self.output, dev = await self._setup_output()
+        net = self.speaker.active
+        bitperfect = s.get("bitperfect") and not net   # die Schleife hat ein festes Format
         name = s.get("device_name")
-        self.surround = await asyncio.to_thread(audio.configure_surround, dev, s.get("speakers"), s.get("bitperfect"),
+        self.surround = await asyncio.to_thread(audio.configure_surround, dev, 2 if net else s.get("speakers"), bitperfect,
                                                 s.get("eq_enabled"))
         if audio.eq_active() and not await asyncio.to_thread(audio.set_eq, s.get("eq_bands")):
             log.warning("Equalizer: Baender liessen sich nicht setzen")
@@ -210,10 +220,13 @@ class Core:
         if "mpd" in which:
             conf = DATA_DIR / "mpd.conf"
             conf.write_text(audio.mpd_config(data_dir=DATA_DIR, media_root=MEDIA_ROOT, port=MPD_PORT,
-                                             device=dev, bitperfect=s.get("bitperfect"),
+                                             device=dev, bitperfect=bitperfect,
                                              normalize=s.get("loudness") == "dynamic"), encoding="utf-8")
             await self.daemons["mpd"].start(["--no-daemon", "--stderr", str(conf)])
             self._spawn(self._apply_playback())
+            if net:
+                # erst jetzt: vorher spielte MPD womoeglich noch an Klinke oder HDMI und waere dort laut geworden
+                self._spawn(self._set_mpd_level(100))
         if "airplay" in which:
             if s.get("airplay_enabled"):
                 conf = DATA_DIR / "shairport-sync.conf"
@@ -223,13 +236,11 @@ class Core:
             else:
                 await self.daemons["airplay"].stop()
             self.airplay_active = False
+            self._airplay_level = None
             self.airplay.reset()
         if "spotify" in which:
             if s.get("spotify_enabled"):
-                args = audio.librespot_args(name=name, device=dev, bitrate=s.get("spotify_bitrate"),
-                                            hook=HOOK_PATH, sink=SPOTIFY_SINK, cache=DATA_DIR / "librespot",
-                                            port=SPOTIFY_ZEROCONF_PORT)
-                await self.daemons["spotify"].start(args, self._hook_env())
+                await self._start_spotify(dev)
             else:
                 await self.daemons["spotify"].stop()
             self.spotify = {}
@@ -257,6 +268,104 @@ class Core:
         if self.source in ("airplay", "spotify", "upnp", "bluetooth"):
             self.source = "idle"
 
+    async def _start_spotify(self, dev: str) -> None:
+        s = self.settings
+        level = None
+        if self.speaker.active:
+            # nie 0: librespot wuerde den Ton selbst stummschalten, auch wenn der Lautsprecher danach lauter wird
+            level = max(1, self.speaker.volume) if self.speaker.volume >= 0 else 30
+        self._spotify_level = level
+        args = audio.librespot_args(name=s.get("device_name"), device=dev, bitrate=s.get("spotify_bitrate"),
+                                    hook=HOOK_PATH, sink=SPOTIFY_SINK, cache=DATA_DIR / "librespot",
+                                    port=SPOTIFY_ZEROCONF_PORT, volume=level)
+        await self.daemons["spotify"].start(args, self._hook_env())
+
+    # ------------------------------------------------------------ Netzwerk-Lautsprecher
+    async def _setup_output(self) -> "tuple[Dict[str, str], str]":
+        """Waehlt die Ausgabe; liefert (Angaben fuer die Oberflaeche, ALSA-Geraet)."""
+        s = self.settings
+        selected, conf = s.get("output"), s.get("net_speaker")
+        if selected and selected.startswith(netspeaker.PREFIX) and conf and conf["id"] == selected:
+            if netspeaker.card_present():
+                fresh = not self.speaker.active
+                if fresh and self.daemons["mpd"].running:
+                    try:
+                        self._mpd_level = int((await self.mpd.dict("status")).get("volume", -1))
+                    except (ConnectionError, MPDError, ValueError):
+                        self._mpd_level = None
+                await self.speaker.start(conf, s.get("net_buffer"))
+                if fresh:
+                    await self.speaker.wait_volume(4)   # damit Spotify gleich mit der richtigen Lautstaerke beginnt
+                return {"id": selected, "label": conf["name"]}, netspeaker.DEVICE
+            log.warning("Netzwerk-Lautsprecher: ALSA-Schleife %s fehlt (Modul snd-aloop), nehme die Automatik", netspeaker.CARD)
+        if self.speaker.active:
+            # MPD steht fuer den Lautsprecher auf 100 % - an Klinke oder HDMI waere das ploetzlich laut
+            level = self._mpd_level if self._mpd_level is not None and self._mpd_level >= 0 else self.speaker.volume
+            await self.speaker.stop()
+            if level >= 0:
+                await self._set_mpd_level(level, tries=2)   # noch im alten MPD; er merkt sich den Wert fuer den Neustart
+        out = audio.resolve(selected)
+        return out, out["id"]
+
+    async def _set_mpd_level(self, level: int, tries: int = 30) -> None:
+        for _ in range(tries):
+            try:
+                await self.mpd.run("setvol", level)
+                return
+            except (ConnectionError, MPDError):
+                await asyncio.sleep(0.5)
+
+    async def search_speakers(self) -> List[Dict[str, Any]]:
+        self.speakers_found = await netspeaker.discover(self.speaker.http, self.settings.get("upnp_uuid"))
+        return self.speaker_outputs()
+
+    def speaker_outputs(self) -> List[Dict[str, Any]]:
+        """Netzwerk-Lautsprecher fuer die Ausgabeliste: gefundene und der gewaehlte."""
+        out = [{"id": d["id"], "label": d["name"], "kind": "net", "channels": 2,
+                "detail": " · ".join(x for x in (d["model"], "Netzwerk (UPnP)") if x)} for d in self.speakers_found]
+        conf = self.settings.get("net_speaker")
+        if conf and conf["id"] not in {o["id"] for o in out}:
+            out.append({"id": conf["id"], "label": conf["name"], "kind": "net", "channels": 2, "detail": "Netzwerk (UPnP)"})
+        return out
+
+    async def _speaker_view(self) -> netspeaker.View:
+        await self.state()
+        return self._view
+
+    def _on_speaker_volume(self) -> None:
+        """Lautstaerke des Lautsprechers geaendert (Drehrad, Player, Wecker, Handy)."""
+        self.push()
+        self._spawn(self._enforce_limit())
+        self._spotify_sync += 1
+        self._spawn(self._sync_spotify_level(self._spotify_sync))
+
+    async def _sync_spotify_level(self, generation: int) -> None:
+        """librespot kann dem Handy keine neue Lautstaerke melden - nur beim Start. Ist Spotify nicht verbunden,
+        darum mit dem neuen Wert neu starten, damit der Regler beim naechsten Verbinden stimmt."""
+        await asyncio.sleep(15)
+        while self.spotify and generation == self._spotify_sync:
+            await asyncio.sleep(15)
+        if generation != self._spotify_sync or not self.speaker.active or not self.settings.get("spotify_enabled"):
+            return
+        if self.speaker.volume >= 0 and abs(self.speaker.volume - (self._spotify_level or 0)) >= 3:
+            async with self._output_lock:
+                if not self.spotify and self.speaker.active:
+                    await self._start_spotify(netspeaker.DEVICE)
+
+    async def _phone_volume(self, volume: int, careful: bool = False) -> None:
+        """Regler in Spotify bzw. AirPlay bewegt: den Lautsprecher selbst stellen."""
+        if not self.speaker.active:
+            return
+        if careful and volume >= self.speaker.volume >= 0:
+            return  # beim Verbinden gemeldeter Wert: nie ungefragt lauter
+        try:
+            await self.speaker.set_volume(min(volume, self.volume_limit() or 100))
+        except (ConnectionError, ValueError, OSError) as exc:
+            log.info("Lautstaerke am Lautsprecher nicht gesetzt: %s", exc)
+
+    def volume_adjustable(self) -> bool:
+        return self.speaker.active or self.source in VOLUME_SOURCES
+
     async def prepare_power_off(self) -> None:
         """Vor Neustart/Herunterfahren: MPD anhalten, damit nach dem Start nichts ungefragt weiterspielt."""
         try:
@@ -278,6 +387,7 @@ class Core:
                     pass
             if new != "airplay" and self.airplay_active:
                 self.airplay_active = False
+                self._airplay_level = None
                 self.airplay.reset()
                 await self.daemons["airplay"].restart()
             if new != "spotify" and self.spotify.get("active"):
@@ -304,6 +414,7 @@ class Core:
         if gen != self._airplay_gen or not self.airplay_active:
             return  # inzwischen neu gestartet oder von einer anderen Quelle uebernommen
         self.airplay_active = False
+        self._airplay_level = None
         self.airplay.reset()
         if self.source == "airplay":
             self.source = "idle"
@@ -358,12 +469,19 @@ class Core:
                 })
             elif event == "volume_changed" and env.get("VOLUME", "").isdigit():
                 sp["volume"] = round(int(env["VOLUME"]) / 65535 * 100)
+                if sp["volume"] != self._spotify_level:   # beim Verbinden meldet librespot nur seinen Startwert
+                    self._spotify_level = sp["volume"]
+                    await self._phone_volume(sp["volume"])
             if "POSITION_MS" in env:
                 sp["elapsed"] = int(env["POSITION_MS"] or 0) / 1000.0
                 sp["at"] = time.time()
         self.push()
 
     async def _on_airplay_meta(self, meta: Dict[str, Any]) -> None:
+        level = meta.get("volume")
+        if level is not None and level != self._airplay_level:
+            first, self._airplay_level = self._airplay_level is None, level
+            await self._phone_volume(level, careful=first)
         self.push()
 
     def _bt_line(self, line: str) -> None:
@@ -425,6 +543,9 @@ class Core:
                 self.push()
             last = key
 
+    def _alsa_id(self) -> str:
+        return netspeaker.DEVICE if self.speaker.active else self.output["id"]
+
     async def _bt_loop(self) -> None:
         last = None
         retry_at = 0.0
@@ -444,7 +565,7 @@ class Core:
                     retry_at = time.monotonic() + 10
                     await self.bt.start(self.settings.get("device_name"))
                     if self.bt.available:
-                        await self.daemons["bluetooth"].start(audio.bluealsa_aplay_args(device=self.output["id"]))
+                        await self.daemons["bluetooth"].start(audio.bluealsa_aplay_args(device=self._alsa_id()))
                         self.push()
                 continue
             try:
@@ -492,6 +613,7 @@ class Core:
         if self._push_pending:
             return
         self._push_pending = True
+        self.speaker.poke()
 
         async def later():
             await asyncio.sleep(0.1)
@@ -611,6 +733,18 @@ class Core:
             out["now"] = self._mpd_now(status, song)
             out["now"]["next"] = await self._mpd_next(status, out["now"]["kind"])
         self._remember(out["now"])
+        if self.speaker.active:
+            now = out["now"]
+            duration, elapsed = now.get("duration") or 0, now.get("elapsed") or 0
+            self._view = netspeaker.View(now.get("state") or "stop",
+                                         (now.get("kind") or "", now.get("uri") or f"{now.get('title')}|{now.get('artist')}"),
+                                         duration - elapsed if duration else None)
+            # Anzeige und Liedtext an den hoerbaren Ton angleichen; der Regler ist der des Lautsprechers
+            now["elapsed"] = max(0.0, elapsed - self.speaker.latency)
+            out["volume"] = self.speaker.volume
+            out["speaker"] = self.speaker.public()
+            if self.speaker.error:
+                now["extra"] = " · ".join(p for p in (now.get("extra"), "Lautsprecher: " + self.speaker.error) if p)
         return out
 
     # ------------------------------------------------------------ Zuletzt gehoert
@@ -914,7 +1048,7 @@ class Core:
 
     async def _enforce_limit(self) -> None:
         limit = self.volume_limit()
-        if limit is None or self.source not in VOLUME_SOURCES:
+        if limit is None or not self.volume_adjustable():
             return
         if (await self.state()).get("volume", -1) > limit:
             try:
@@ -936,7 +1070,9 @@ class Core:
         limit = self.volume_limit()
         if limit is not None:
             volume = min(volume, limit)
-        if self.source == "upnp":
+        if self.speaker.active:
+            await self.speaker.set_volume(volume)
+        elif self.source == "upnp":
             await self.upnp.set_volume(volume)
         elif self.source == "bluetooth":
             try:
@@ -1221,6 +1357,13 @@ class Core:
 
         Bei Bit-perfekt hat MPD keinen Regler.
         """
+        if self.speaker.active:
+            # MPD steht auf 100 % (siehe _setup_output); der Lautsprecher behaelt seine Lautstaerke, ausser es ist
+            # ausdruecklich eine Startlautstaerke eingestellt
+            start = self.settings.get("volume_start")
+            if start is not None and await self.speaker.wait_volume(20) >= 0:
+                await self._phone_volume(start)
+            return
         if self.settings.get("bitperfect"):
             return
         for attempt in range(tries):
@@ -1866,9 +2009,17 @@ class Core:
     async def update_settings(self, changes: Dict[str, Any]) -> Dict[str, Any]:
         # Passwort und Freigaben haben eigene Wege (Pruefung, Passwort-Behandlung)
         forbidden = set(changes) & {"auth_hash", "auth_scope", "api_token_hash", "api_token_hint", "shares", "upnp_uuid",
-                                    "alarms"}
+                                    "alarms", "net_speaker"}
         if forbidden:
             raise ValueError("Diese Einstellung lässt sich hier nicht ändern: " + ", ".join(sorted(forbidden)))
+        output = changes.get("output")
+        if isinstance(output, str) and output.startswith(netspeaker.PREFIX):
+            conf = self.settings.get("net_speaker")
+            found = next((d for d in self.speakers_found if d["id"] == output), None)
+            if found:
+                self.settings.update({"net_speaker": {k: found[k] for k in ("id", "name", "location")}})
+            elif not conf or conf["id"] != output:
+                raise ValueError("Diesen Lautsprecher bitte zuerst im Netzwerk suchen")
         old_loudness = self.settings.get("loudness")
         changed = set(self.settings.update(changes))
         # Die dynamische Angleichung kennt MPD nur als Startoption -> Neustart wie beim Geraetewechsel
@@ -1889,6 +2040,8 @@ class Core:
                 await self.apply_audio(("bluetooth",))
             if changed & {"device_name", "cec_enabled"}:
                 await self.apply_audio(("cec",))
+            if "net_buffer" in changed:
+                self.speaker.set_buffer(self.settings.get("net_buffer"))
             if changed & {"loudness", "crossfade"}:
                 await self._apply_playback(tries=1)
         if changed & {"volume_max", "night_enabled", "night_from", "night_to", "night_limit"}:
@@ -1925,7 +2078,13 @@ class Core:
                 alarms.append(clean_alarm(raw))
             except (ValueError, TypeError, AttributeError):
                 log.warning("Wecker aus der Sicherung uebergangen")
+        speaker = stored.pop("net_speaker", None)
+        if speaker and self.settings.valid("net_speaker", speaker):
+            self.settings.update({"net_speaker": speaker})
         changes = {k: v for k, v in stored.items() if self.settings.valid(k, v)}
+        if str(changes.get("output") or "").startswith(netspeaker.PREFIX) \
+                and (self.settings.get("net_speaker") or {}).get("id") != changes["output"]:
+            del changes["output"]
         written = 0
         for name, text in playlists.items():
             try:

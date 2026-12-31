@@ -222,12 +222,14 @@ install_firewall() {
         firewall-cmd --permanent --add-service=mdns
         firewall-cmd --permanent --add-port=5000/tcp --add-port=6001-6011/udp   # AirPlay
         firewall-cmd --permanent --add-port=4070/tcp                            # Spotify Connect (Zeroconf)
+        firewall-cmd --permanent --add-port=8095/tcp                            # Ton fuer Netzwerk-Lautsprecher
         # UPnP/DLNA (SSDP + Renderer); ist 49494 nach einem schnellen Neustart noch belegt, weicht libupnp nach oben aus
         firewall-cmd --permanent --add-port=1900/udp --add-port=49494-49504/tcp
         firewall-cmd --reload
     elif command -v ufw >/dev/null 2>&1 && [[ "$(ufw status 2>/dev/null || true)" == *"Status: active"* ]]; then
         log "Oeffne Ports in ufw..."
         ufw allow "${PORT}/tcp"; ufw allow 5353/udp; ufw allow 5000/tcp; ufw allow 6001:6011/udp; ufw allow 4070/tcp
+        ufw allow 8095/tcp
         ufw allow 1900/udp; ufw allow 49494:49504/tcp
     fi
 }
@@ -349,6 +351,15 @@ install -d /etc/systemd/logind.conf.d
 printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' \
     > /etc/systemd/logind.conf.d/90-klangstation.conf
 systemctl kill -s HUP systemd-logind >/dev/null 2>&1 || true
+# Netzwerk-Lautsprecher: alle Quellen spielen in eine ALSA-Schleife, Klangstation schickt den Ton von dort weiter.
+# index=-2: nie die erste Karte werden, sonst landete das ALSA-Standardgeraet in der Schleife
+printf '%s\n' '# Klangstation: Schleife fuer Netzwerk-Lautsprecher' \
+    'options snd-aloop index=-2 id=KSNet pcm_substreams=1' > /etc/modprobe.d/klangstation.conf
+echo snd-aloop > /etc/modules-load.d/klangstation.conf
+if [ ! -e /proc/asound/KSNet ]; then
+    modprobe snd-aloop >/dev/null 2>&1 || true
+    [ -e /proc/asound/KSNet ] || warn "ALSA-Schleife nicht geladen - Netzwerk-Lautsprecher gehen erst nach einem Neustart (Modul snd-aloop)"
+fi
 # dhcpcd (Debian ohne Desktop, ifupdown): direkte IPv6-Route ins eigene Netz, sonst bleibt AirPlay stumm
 for d in /usr/lib/dhcpcd/dhcpcd-hooks /lib/dhcpcd/dhcpcd-hooks; do
     if [ -d "$d" ]; then

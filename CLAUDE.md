@@ -576,8 +576,11 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * Lautstärke bei Bluetooth mit iPhone und Box in beide Richtungen synchron, meist nach ~0,5 s (0.2.33, laut Nutzer, mitgelesen).
   UPnP mit mconnect Lite ebenso, die App zeigt auch das Drehrad an (laut Nutzer); ohne Wiedergabe stellt die App die Box nicht.
 * Spotify mit angepasstem librespot: Regler im Handy folgt dem Drehrad und umgekehrt (laut Nutzer, 0.2.33).
-* Noch offen: Neustart des Pi; Dauerlauf 90 min; Freigabe nach
-  5 min an der echten Box; ob bei Pause bis ~1,5 s Musik fehlen (Verzögerung sinkt danach von 2,6 auf 1 s).
+* Neustart des Pi über die API: SSH nach 33 s, Web nach 38 s, alle Dienste da, MRX-5 wieder Ausgabe, Lautstärke übernommen (69 %),
+  angepasstes librespot aktiv, nichts spielt.
+* Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
+  keine Warnungen, Pi 44 °C, nicht gedrosselt.
+* Noch offen: Freigabe nach 5 min an der echten Box; ob bei Pause bis ~1,5 s Musik fehlen (Verzögerung sinkt danach von 2,6 auf 1 s).
 
 ### Behobene Fehler
 

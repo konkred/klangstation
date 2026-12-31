@@ -36,6 +36,7 @@ was nicht im Code steht: Absprachen, Testgeräte, Arbeitsweise, Lehren aus der F
   (Socket nur für Gruppe klangstation): SMB/NFS lesend einhängen, gerippte CDs auf USB speichern. `ks-netadmin`
   ebenso für Netzwerk: WLAN, IPv4 mit Rücknahme-Zeitgeber, SSH, Port der Weboberfläche.
   `ks-automount` hängt USB/SD ein und aus, `ks-tv-kiosk` startet den Kiosk-Browser.
+* `tools/librespot/` – Patch und Bauskript für ein librespot, das die Lautstärke des Netzwerk-Lautsprechers annimmt.
 * `install.sh` – Installer und Updater (Optionen: `--help`), nur Debian/Pi OS; lehnt Ubuntu und RHEL-Systeme ab.
   Aus dem Quellcode baut er nur noch librespot (ohne Raspotify-Paket) und shairport-sync (falls kein Paket).
 
@@ -236,6 +237,18 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * **Doppelte Lautstärke:** Handyregler stellt den Lautsprecher, darum shairport-sync `ignore_volume_control`, librespot
   `--volume-range 0.1` (`fixed` sperrt den Regler im Handy). librespot kann dem Handy keine neue Lautstärke melden → nach dem
   Drehen am Gerät wird es neu gestartet, wenn Spotify nicht verbunden ist. Der erste Wert von AirPlay macht nie lauter.
+* **Regler von Bluetooth und UPnP** (`PhoneKnob`, `_knob_loop`, 0.2.33) lassen sich lesen und stellen → beide Richtungen. Bluetooth:
+  `bluealsa-aplay --volume=none`, `MediaTransport1.Volume`. gmediarender regelt immer selbst (GStreamer-Element `volume`) → Umgebung
+  mit Plugin-Ordner ohne `libgstvolume.so`, die App sieht ihren Regler weiter. iPhones runden auf Stufen: fast gleiche Werte kurz
+  nach unserem Setzen sind ein Echo, keine Eingabe.
+* **Spotify-Regler am Drehrad:** librespot nimmt von außen keine Lautstärke an (auch `dev` nicht) → Patch in `tools/librespot/`
+  (`KS_VOLUME_SOCKET`, Bau 3 min am Laptop in Podman). Nur auf dem Küchen-Pi als `/opt/klangstation/bin/librespot`; der Installer
+  bringt es nicht mit, bei neuer librespot-Version selbst nachziehen. Ohne Socket Abgleich nur, solange Spotify nicht verbunden ist.
+* **Der MRX-5 hat eigenes Spotify Connect:** Beim Testen auf den Eintrag „KlangStation-…“ achten (`/api/state` → `spotify`), sonst
+  spielt die Box selbst (UPnP `TrackURI` = `spotify://`).
+* **gmediarender 0.3 stürzt bei schnellen Start/Stopp-Folgen ab** (`UPnPLastChangeCollector_finish: Assertion`), mit und ohne
+  Lautstärke-Modul je 1 von 8 → `daemons.py` startet ihn neu.
+* **ALSA-Gerät `file:` nie über `null`:** schreibt ungebremst, `/tmp` (tmpfs) am Pi war in Sekunden voll, OOM → `ulimit -f` setzen.
 * `snd-aloop` ist seit 0.2.32 überall als `KSNet` geladen: Tests mit eigener Schleife brauchen vorher `modprobe -r snd-aloop`.
 
 ### Kiosk und Oberfläche
@@ -559,7 +572,11 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * Spotify mit iPhone (laut Nutzer): Ton, Regler stimmt mit der Box überein. Vorher stand er auf 0: Änderungen über den Player gingen
   nicht an librespot (nur das Drehrad) → jede Änderung löst den Abgleich aus, Startwert nie 0 (librespot schaltet sonst selbst stumm).
 * Mit nachgestellter Box: andere App übernimmt, Box weg und wieder da, Freigabe nach Stille, Obergrenze, Wecker, Sicherung.
-* Noch offen: AirPlay, Radio, Bluetooth und UPnP vom Handy über den MRX-5; Neustart des Pi; Dauerlauf 90 min; Freigabe nach
+* AirPlay und Bluetooth mit iPhone sowie Webradio über den MRX-5 (laut Nutzer): laufen gut.
+* Lautstärke bei Bluetooth mit iPhone und Box in beide Richtungen synchron, meist nach ~0,5 s (0.2.33, laut Nutzer, mitgelesen).
+  UPnP mit mconnect Lite ebenso, die App zeigt auch das Drehrad an (laut Nutzer); ohne Wiedergabe stellt die App die Box nicht.
+* Spotify mit angepasstem librespot: Regler im Handy folgt dem Drehrad und umgekehrt (laut Nutzer, 0.2.33).
+* Noch offen: Neustart des Pi; Dauerlauf 90 min; Freigabe nach
   5 min an der echten Box; ob bei Pause bis ~1,5 s Musik fehlen (Verzögerung sinkt danach von 2,6 auf 1 s).
 
 ### Behobene Fehler

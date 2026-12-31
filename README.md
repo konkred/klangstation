@@ -286,10 +286,10 @@ WAV über UPnP abspielen.
 
 * **Verzögerung:** Der Ton kommt etwa ein bis zwei Sekunden später, Zeit und Liedtext sind entsprechend verschoben. Pause und
   Titelsprung gehen direkt an den Lautsprecher und wirken fast sofort. Stockt der Ton im WLAN, hilft *Zusätzlicher Vorrat*.
-* **Lautstärke:** Es gilt die des Lautsprechers. Der Regler im Player, in Spotify und AirPlay stellt sie direkt, am Gerät
+* **Lautstärke:** Es gilt die des Lautsprechers. Der Regler im Player und der im Handy (Spotify, AirPlay, Bluetooth, UPnP) stellt sie direkt, am Gerät
   Verstelltes erscheint im Player. Bei Geräten von Onkyo/Pioneer läuft das über eISCP und wirkt sofort, sonst über UPnP. Grenze:
-  Dreht jemand am Gerät, während Spotify oder AirPlay verbunden ist, zieht der Regler im Handy nicht mit. UPnP- und
-  Bluetooth-Apps regeln zusätzlich ihren eigenen Pegel. Obergrenze und Nachtmodus gelten hier für alle Quellen.
+  Dreht jemand am Gerät, zieht der Regler im Handy bei Bluetooth und UPnP mit (falls Handy bzw. App das können), bei
+  AirPlay nicht und bei Spotify nur mit einem angepassten librespot (`tools/librespot/build.sh`). Beim Verbinden gilt die Lautstärke des Lautsprechers. Obergrenze und Nachtmodus gelten hier für alle Quellen.
 * **Freigabe:** Nach fünf Minuten ohne Wiedergabe gibt Klangstation den Lautsprecher frei. Danach dauert der erste Ton einige
   Sekunden. Startet dort jemand etwas anderes, funkt Klangstation nicht dazwischen, bis du neu abspielst.
 * *Bit-perfekt* und 5.1/7.1 gibt es hier nicht, der Ton geht mit 44,1 kHz und 16 Bit über das Netz.

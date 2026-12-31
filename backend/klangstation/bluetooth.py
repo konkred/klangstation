@@ -329,6 +329,15 @@ class Bluetooth:
             raise ValueError("Lautstaerke wird am Geraet eingestellt")
         await self._set(transport, "org.bluez.MediaTransport1", "Volume", "q", round(max(0, min(100, percent)) * 127 / 100))
 
+    async def read_volume(self) -> int:
+        """Regler im Handy in %, -1 = das Geraet meldet keinen."""
+        transport = self.player.get("transport")
+        if not transport or self.player.get("volume", -1) < 0:
+            return -1
+        value = (await self._call("org.bluez", transport, "org.freedesktop.DBus.Properties", "Get", "ss",
+                                  ["org.bluez.MediaTransport1", "Volume"]))[0].value
+        return round(int(value) / 127 * 100)
+
     async def disconnect(self, path: str) -> None:
         await self._call("org.bluez", path, "org.bluez.Device1", "Disconnect")
 

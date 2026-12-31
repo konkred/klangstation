@@ -79,6 +79,7 @@ class UpnpRenderer:
         self.http = httpx.AsyncClient(timeout=3)
         self.info: Dict[str, Any] = {}
         self.on_busy: Optional[Callable[[], None]] = None
+        self.starts = 0     # zaehlt Neustarts von gmediarender: sein Regler steht danach wieder auf 100
         self._polls = 0
         self._art_ok: Dict[str, bool] = {}
 
@@ -89,6 +90,7 @@ class UpnpRenderer:
         m = _REGISTERED.search(line)
         if m:
             self.base = "http://" + m.group(1)
+            self.starts += 1
             log.info("UPnP-Renderer erreichbar unter %s", self.base)
         elif _BUSY.search(line) and self.on_busy:
             self.on_busy()
@@ -153,7 +155,7 @@ class UpnpRenderer:
         self._polls += 1
         if vol < 0 or self._polls % 5 == 0:
             try:
-                vol = int((await self._soap(RC, RC_URL, "GetVolume", {"Channel": "Master"})).get("CurrentVolume", -1))
+                vol = await self.read_volume()
             except (ValueError, ConnectionError):
                 vol = -1
         transport = t.get("CurrentTransportState", "")
@@ -180,6 +182,9 @@ class UpnpRenderer:
 
     async def seek(self, seconds: float) -> None:
         await self._soap(AVT, AVT_URL, "Seek", {"Unit": "REL_TIME", "Target": _hms(seconds)})
+
+    async def read_volume(self) -> int:
+        return int((await self._soap(RC, RC_URL, "GetVolume", {"Channel": "Master"})).get("CurrentVolume", -1))
 
     async def set_volume(self, volume: int) -> None:
         volume = max(0, min(100, volume))

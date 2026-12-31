@@ -1,0 +1,52 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -179,6 +179,7 @@
+     "signal",
+     "sync",
+     "process",
++    "net",
+ ] }
+ url = "2.2"
+ 
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -2005,8 +2005,39 @@
+         }
+     }
+ 
++    // Klangstation: volume of the real output device in percent, one ASCII number per datagram
++    let volume_socket = std::env::var_os("KS_VOLUME_SOCKET").and_then(|path| {
++        let _ = std::fs::remove_file(&path);
++        match tokio::net::UnixDatagram::bind(&path) {
++            Ok(socket) => Some(socket),
++            Err(e) => {
++                warn!("could not open volume socket: {e}");
++                None
++            }
++        }
++    });
++    let mut volume_buffer = [0u8; 16];
++
+     loop {
+         tokio::select! {
++            received = async {
++                match volume_socket.as_ref() {
++                    Some(socket) => socket.recv(&mut volume_buffer).await,
++                    None => std::future::pending().await,
++                }
++            }, if volume_socket.is_some() => {
++                let percent = received
++                    .ok()
++                    .and_then(|len| std::str::from_utf8(&volume_buffer[..len]).ok())
++                    .and_then(|text| text.trim().parse::<u32>().ok())
++                    .filter(|percent| *percent <= 100);
++                if let (Some(percent), Some(spirc)) = (percent, spirc.as_ref()) {
++                    let volume = (percent * u16::MAX as u32 / 100) as u16;
++                    if let Err(e) = spirc.set_volume(volume) {
++                        warn!("could not set volume: {e}");
++                    }
++                }
++            },
+             credentials = async {
+                 match discovery.as_mut() {
+                     Some(d) => d.next().await,

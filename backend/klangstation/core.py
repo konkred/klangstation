@@ -7,10 +7,11 @@ import logging
 import os
 import re
 import secrets
+import socket
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Awaitable, Callable, Dict, List, Optional, Set
 from urllib.parse import quote as urlquote
 
 from . import audio, cdrom, extras, netspeaker, ripper as ripper_mod, shares as shares_mod, sysinfo
@@ -26,6 +27,7 @@ from .daemons import Daemon
 from .logos import StationLogos
 from .lyrics import Lyrics
 from .mpd import MPD, MPDError, build, to_objects
+from .netspeaker import PhoneKnob
 from .network import Network
 from .musicbrainz import MusicBrainz, Unavailable
 from .radio import RadioBrowser
@@ -37,6 +39,7 @@ from .weather import Weather
 
 log = logging.getLogger("klangstation.core")
 
+SPOTIFY_VOLUME = RUN_DIR / "spotify-volume"
 SPOTIFY_EVENTS_START = {"loading", "playing"}
 # Dateisysteme, auf die ks-netmount gerippte CDs schreiben kann (fuseblk = NTFS ueber ntfs-3g)
 WRITABLE_FS = {"vfat", "exfat", "ext2", "ext3", "ext4", "ntfs3", "fuseblk", "btrfs", "xfs", "f2fs"}
@@ -115,6 +118,10 @@ class Core:
         self._spotify_level: Optional[int] = None   # Regler, den das Handy gerade zeigt
         self._airplay_level: Optional[int] = None   # dito AirPlay, None = noch nichts gemeldet
         self._spotify_sync = 0
+        self._spotify_told: Dict[int, float] = {}   # an librespot gemeldete Werte (Zeitpunkt), kommen als Ereignis zurueck
+        self._spotify_telling = False
+        self._knobs: Dict[str, PhoneKnob] = {}      # Regler von Bluetooth und UPnP, siehe _knob_loop
+        self._upnp_flat = False                     # gmediarender laesst den Ton unveraendert
         self.spotify: Dict[str, Any] = {}
         self.airplay_active = False
         self._airplay_gen = 0  # zaehlt AirPlay-Start/-Ende, damit ein verspaetetes Ende ins Leere laeuft
@@ -149,6 +156,7 @@ class Core:
             asyncio.create_task(self._guarded("Datentraeger-Ueberwachung", self._mount_loop)),
             asyncio.create_task(self._guarded("UPnP-Ueberwachung", self._upnp_loop)),
             asyncio.create_task(self._guarded("Bluetooth-Ueberwachung", self._bt_loop)),
+            asyncio.create_task(self._guarded("Lautstaerke-Abgleich", self._knob_loop)),
             asyncio.create_task(self._guarded("CEC-Steuerung", self._cec_loop)),
             asyncio.create_task(self._guarded("Webradio-Waechter", self._stream_loop)),
             asyncio.create_task(self._guarded("Freigabe-Waechter", self._share_loop)),
@@ -248,14 +256,16 @@ class Core:
             self.upnp.reset()
             if s.get("upnp_enabled"):
                 args = audio.gmediarender_args(name=name, device=dev, uuid=s.get("upnp_uuid"), port=UPNP_PORT)
-                await self.daemons["upnp"].start(args)
+                env = await asyncio.to_thread(audio.gstreamer_flat_env, RUN_DIR / "gstreamer") if net else None
+                self._upnp_flat = env is not None
+                await self.daemons["upnp"].start(args, env)
             else:
                 await self.daemons["upnp"].stop()
         if "bluetooth" in which:
             if s.get("bluetooth_enabled"):
                 await self.bt.start(name)
                 if self.bt.available:
-                    await self.daemons["bluetooth"].start(audio.bluealsa_aplay_args(device=dev))
+                    await self.daemons["bluetooth"].start(audio.bluealsa_aplay_args(device=dev, flat=net))
             else:
                 await self.daemons["bluetooth"].stop()
         if "cec" in which:
@@ -278,7 +288,30 @@ class Core:
         args = audio.librespot_args(name=s.get("device_name"), device=dev, bitrate=s.get("spotify_bitrate"),
                                     hook=HOOK_PATH, sink=SPOTIFY_SINK, cache=DATA_DIR / "librespot",
                                     port=SPOTIFY_ZEROCONF_PORT, volume=level)
-        await self.daemons["spotify"].start(args, self._hook_env())
+        SPOTIFY_VOLUME.unlink(missing_ok=True)
+        await self.daemons["spotify"].start(args, dict(self._hook_env(), KS_VOLUME_SOCKET=str(SPOTIFY_VOLUME)))
+
+    async def _tell_spotify(self) -> None:
+        """Drehrad oder Player verstellt: Regler im Handy nachziehen. Das kann nur ein angepasstes librespot
+        (KS_VOLUME_SOCKET); das normale legt den Socket nicht an, dann bleibt es beim Abgleich im Leerlauf."""
+        if self._spotify_telling:
+            return
+        self._spotify_telling = True
+        try:
+            await asyncio.sleep(0.4)    # schnelles Drehen zusammenfassen
+            level = self.speaker.volume
+            if not self.spotify or not self.speaker.active or level < 0 or level == self._spotify_level \
+                    or not SPOTIFY_VOLUME.is_socket():
+                return
+            with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as s:
+                s.setblocking(False)
+                s.sendto(str(level).encode(), str(SPOTIFY_VOLUME))
+            self._spotify_level = level
+            self._spotify_told[level] = time.monotonic()
+        except OSError as exc:
+            log.debug("Lautstaerke nicht an Spotify gemeldet: %s", exc)
+        finally:
+            self._spotify_telling = False
 
     # ------------------------------------------------------------ Netzwerk-Lautsprecher
     async def _setup_output(self) -> "tuple[Dict[str, str], str]":
@@ -336,6 +369,7 @@ class Core:
         """Lautstaerke des Lautsprechers geaendert (Drehrad, Player, Wecker, Handy)."""
         self.push()
         self._spawn(self._enforce_limit())
+        self._spawn(self._tell_spotify())
         self._spotify_sync += 1
         self._spawn(self._sync_spotify_level(self._spotify_sync))
 
@@ -362,6 +396,43 @@ class Core:
             await self.speaker.set_volume(min(volume, self.volume_limit() or 100))
         except (ConnectionError, ValueError, OSError) as exc:
             log.info("Lautstaerke am Lautsprecher nicht gesetzt: %s", exc)
+
+    async def _knob_loop(self) -> None:
+        """Bluetooth und UPnP kennen den Regler im Handy und lassen sich auch stellen: mit dem Lautsprecher angleichen."""
+        beat = 0
+        while True:
+            await asyncio.sleep(0.4)
+            beat += 1
+            if not self.speaker.active or self.speaker.volume < 0:
+                self._knobs.clear()
+                continue
+            if self.source == "bluetooth":
+                await self._knob("bluetooth", self.bt.player.get("transport"), self.bt.read_volume, self.bt.set_volume)
+            else:
+                self._knobs.pop("bluetooth", None)   # Handy spielt anderswo: seinen Regler in Ruhe lassen
+            if self.upnp.base and self._upnp_flat:
+                if self.source == "upnp" or beat % 5 == 0:
+                    await self._knob("upnp", str(self.upnp.starts), self.upnp.read_volume, self.upnp.set_volume)
+            else:
+                self._knobs.pop("upnp", None)
+
+    async def _knob(self, source: str, key: Optional[str], read: Callable[[], Awaitable[int]],
+                    write: Callable[[int], Awaitable[None]]) -> None:
+        try:
+            phone = await read() if key else -1
+            if phone < 0:
+                self._knobs.pop(source, None)
+                return
+            knob = self._knobs.get(source)
+            if knob is None or knob.key != key:
+                knob = self._knobs[source] = PhoneKnob(key or "")
+            action, value = knob.step(phone, self.speaker.volume, self.source == source, time.monotonic())
+            if action == "phone":
+                await write(value)
+            elif action == "speaker":
+                await self._phone_volume(value)
+        except Exception as exc:  # noqa: BLE001 - Handy gerade getrennt, Renderer startet neu
+            log.debug("Regler von %s nicht abgeglichen: %s", source, exc)
 
     def volume_adjustable(self) -> bool:
         return self.speaker.active or self.source in VOLUME_SOURCES
@@ -469,7 +540,10 @@ class Core:
                 })
             elif event == "volume_changed" and env.get("VOLUME", "").isdigit():
                 sp["volume"] = round(int(env["VOLUME"]) / 65535 * 100)
-                if sp["volume"] != self._spotify_level:   # beim Verbinden meldet librespot nur seinen Startwert
+                now = time.monotonic()
+                self._spotify_told = {v: t for v, t in self._spotify_told.items() if now - t < 3}
+                # beim Verbinden meldet librespot nur seinen Startwert, sonst auch, was wir ihm gemeldet haben
+                if sp["volume"] != self._spotify_level and sp["volume"] not in self._spotify_told:
                     self._spotify_level = sp["volume"]
                     await self._phone_volume(sp["volume"])
             if "POSITION_MS" in env:
@@ -565,7 +639,8 @@ class Core:
                     retry_at = time.monotonic() + 10
                     await self.bt.start(self.settings.get("device_name"))
                     if self.bt.available:
-                        await self.daemons["bluetooth"].start(audio.bluealsa_aplay_args(device=self._alsa_id()))
+                        await self.daemons["bluetooth"].start(audio.bluealsa_aplay_args(
+                            device=self._alsa_id(), flat=self.speaker.active))
                         self.push()
                 continue
             try:

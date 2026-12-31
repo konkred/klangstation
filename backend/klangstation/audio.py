@@ -8,14 +8,18 @@ einem Neustart stabil.
 from __future__ import annotations
 
 import glob
+import logging
 import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .netspeaker import CARD as NET_CARD
 from .netspeaker import DEVICE as NET_DEVICE
+
+log = logging.getLogger("klangstation.audio")
 
 ASOUND = Path("/proc/asound")
 _CARD_RE = re.compile(r"^\s*(\d+)\s+\[(\S+)\s*\]:\s*(.+?)\s+-\s+(.*)$")
@@ -484,9 +488,29 @@ def gmediarender_args(*, name: str, device: str, uuid: str, port: int) -> List[s
     ]
 
 
-def bluealsa_aplay_args(*, device: str) -> List[str]:
+def gstreamer_flat_env(folder: Path) -> Optional[Dict[str, str]]:
+    """Umgebung, in der gmediarender den Ton unveraendert laesst, den Lautstaerkeregler der App aber weiter fuehrt:
+    GStreamer sieht einen Plugin-Ordner ohne das Element "volume". Fuer Netzwerk-Lautsprecher, dort stellt der Regler
+    das Geraet selbst. None = nicht moeglich, dann regelt GStreamer wie sonst."""
+    found = glob.glob("/usr/lib/*/gstreamer-1.0/libgstvolume.so") + glob.glob("/usr/lib/gstreamer-1.0/libgstvolume.so")
+    if not found:
+        return None
+    try:
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        for plugin in Path(found[0]).parent.glob("*.so"):
+            if plugin.name != "libgstvolume.so":
+                (folder / plugin.name).symlink_to(plugin)
+    except OSError as exc:
+        log.warning("GStreamer-Ordner ohne Lautstaerke nicht angelegt: %s", exc)
+        return None
+    return {"GST_PLUGIN_SYSTEM_PATH_1_0": str(folder), "GST_REGISTRY_1_0": str(folder) + ".registry"}
+
+
+def bluealsa_aplay_args(*, device: str, flat: bool = False) -> List[str]:
+    """flat: Ton unveraendert lassen, der Regler im Handy stellt den Netzwerk-Lautsprecher (core)."""
     # Software-Lautstaerke: sonst stellt das Handy den Hardware-Mixer und damit alle Quellen lauter/leiser
-    return ["--pcm=" + alsa_device(device, False), "--volume=software", "--single-audio"]
+    return ["--pcm=" + alsa_device(device, False), "--volume=" + ("none" if flat else "software"), "--single-audio"]
 
 
 def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Path, cache: Path,

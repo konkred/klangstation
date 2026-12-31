@@ -177,6 +177,40 @@ async def discover(http: httpx.AsyncClient, own_udn: str = "", wait: float = 3.0
 
 
 # ------------------------------------------------------------------ Lautsprecher
+class PhoneKnob:
+    """Gleicht den Regler im Handy (Bluetooth, UPnP) mit dem Lautsprecher ab; entscheidet nur, wer wem folgt."""
+    GREETING = 5.0      # so lange nach dem Verbinden macht das Handy nicht lauter
+    ECHO = 3.0          # so lange gilt ein fast gleicher Wert als Antwort auf unseren (Handys runden auf Stufen)
+
+    def __init__(self, key: str) -> None:
+        self.key = key
+        self.phone: Optional[int] = None
+        self.speaker: Optional[int] = None      # Stand des Lautsprechers, den das Handy kennt; None = unbekannt
+        self._since: Optional[float] = None
+        self._sent: List["tuple[float, int]"] = []
+
+    def step(self, phone: int, speaker: int, playing: bool, now: float) -> "tuple[str, int]":
+        """-> ("phone", Wert) Regler im Handy stellen, ("speaker", Wert) Lautsprecher stellen, ("", 0) nichts."""
+        if self._since is None:
+            self._since = now
+        self._sent = [s for s in self._sent if now - s[0] < self.ECHO]
+        moved = self.phone is not None and phone != self.phone
+        self.phone = phone
+        if moved and not any(abs(phone - v) <= 3 for _, v in self._sent):
+            if playing and (phone < speaker or now - self._since >= self.GREETING):
+                self.speaker = phone    # greift eine Obergrenze, bekommt das Handy im naechsten Schritt den echten Wert
+                return ("speaker", phone) if phone != speaker else ("", 0)
+            self.speaker = None         # beim Verbinden oder waehrend etwas anderes spielt: zurueckstellen
+        if speaker == self.speaker:
+            return "", 0
+        self.speaker = speaker
+        if phone == speaker:
+            return "", 0
+        self._sent.append((now, speaker))
+        self.phone = speaker
+        return "phone", speaker
+
+
 class NetSpeaker:
     def __init__(self, view: Callable[[], Awaitable[View]], on_volume: Callable[[], None],
                  on_change: Callable[[], None], port: int):

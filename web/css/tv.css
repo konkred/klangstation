@@ -221,3 +221,5 @@ html[data-sparsam] .lyrics .line.note.now span.on { animation: none; }
 html[data-sparsam] .recent-track { animation-timing-function: steps(var(--steps, 1)); }
 html[data-sparsam] .marquee { animation-timing-function: steps(60) !important; }
 html[data-sparsam] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+
+.wait { display: none; }   /* nur im Theme Bordsystem, siehe tv-bord.css */

@@ -646,3 +646,5 @@ code { background: #eef3fb; padding: 1px 4px; border-radius: 3px; font-size: 11p
 .rec-dot { width: 12px; height: 12px; border-radius: 50%; background: #e74c3c; box-shadow: 0 0 6px rgba(231,76,60,.7); }
 .rec-dot.wait { opacity: .4; box-shadow: none; }
 .rec-msg.err { color: #b23b3b; margin: 10px 0 0; }
+
+.pie, .wait { display: none; }   /* Warten: nur im Theme Bordsystem, siehe theme-bord.css */

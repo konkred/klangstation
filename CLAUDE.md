@@ -31,7 +31,8 @@ was nicht im Code steht: Absprachen, Testgeräte, Arbeitsweise, Lehren aus der F
   greifen nur unter `html[data-theme=…]`: die Oberfläche merkt sich das Theme pro Browser (localStorage, „auto“ =
   Nacht bei dunklem System), `/tv` folgt der Einstellung `tv_theme` (Liste in `config.TV_THEMES`).
   „Bordsystem“ (`theme-bord.css`, `tv-bord.css`, 0.2.35, Navi-Bildschirm im Auto nach Mercedes COMAND; den Markennamen nicht verwenden):
-  Menüleiste in der Oberfläche oben statt links, stehende Wellen statt Balken; auf `/tv` baut `tv.js` Quellenleiste, Skala und Zeigeruhr; Schrift PT Sans unverändert in `web/fonts/` (OFL: geänderte Fassungen
+  Menüleiste in der Oberfläche oben statt links, stehende Wellen statt Balken; auf `/tv` baut `tv.js` Quellenleiste, Skala und Zeigeruhr.
+  Warte-Dialog mit Kreis in Achteln (0.2.37, `updateWait`/`waitReason` in `app.js` und `tv.js`, `.pie`; `PIE` vor Texten) nur in diesem Theme; Schrift PT Sans unverändert in `web/fonts/` (OFL: geänderte Fassungen
   dürften nicht mehr so heißen, darum nicht verkleinern).
   `theme-dunkel.css` macht für Nacht, Winamp, Hi-Fi und Bordsystem die hellen Listen und Dialoge dunkel (über Variablen wie
   `--card`, `--btn-top`). Eigene Bilder je Theme: `VIS_PAL`/VU-Meter in `app.js`, `draw()` in `tv.js`.

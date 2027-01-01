@@ -211,3 +211,27 @@ html[data-theme="bord"] input[type=range]::-moz-range-thumb { width: 5px; height
       transparent 215px, rgba(150,152,78,.02) 215px, rgba(150,152,78,.2) 290px, transparent 291px);
   }
 }
+
+/* Warten: Kreis fuellt sich in Achteln, je eine halbe Sekunde (gleicher Code in tv-bord.css) */
+html[data-theme="bord"] .pie {
+  display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.18em; border: .1em solid currentColor; border-radius: 50%;
+  background: linear-gradient(currentColor, currentColor) 50% 0 / .1em 50% no-repeat; animation: bord-pie 4.5s steps(1) infinite;
+}
+@keyframes bord-pie {
+  11.11% { background: conic-gradient(currentColor 45deg, transparent 0); }
+  22.22% { background: conic-gradient(currentColor 90deg, transparent 0); }
+  33.33% { background: conic-gradient(currentColor 135deg, transparent 0); }
+  44.44% { background: conic-gradient(currentColor 180deg, transparent 0); }
+  55.56% { background: conic-gradient(currentColor 225deg, transparent 0); }
+  66.67% { background: conic-gradient(currentColor 270deg, transparent 0); }
+  77.78% { background: conic-gradient(currentColor 315deg, transparent 0); }
+  88.89% { background: conic-gradient(currentColor 360deg, transparent 0); }
+}
+html[data-theme="bord"] .wait:not([hidden]) {
+  position: absolute; left: 50%; top: 46%; z-index: 8; transform: translate(-50%, -50%); width: min(400px, 86%); padding: 24px 24px 22px;
+  display: grid; justify-items: center; gap: 6px; text-align: center; color: var(--ink); background: #100e0b; border: 3px solid #f5efdc;
+  font-size: 18px; line-height: 1.35; overflow-wrap: anywhere; pointer-events: none;
+}
+html[data-theme="bord"] .wait em:empty { display: none; }
+html[data-theme="bord"] .wait .pie { font-size: 26px; margin-top: 8px; }
+html[data-theme="bord"] .wait .pie[hidden] { display: none; }

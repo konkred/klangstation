@@ -15,6 +15,7 @@
 <link rel="stylesheet" href="css/tv-luna.css">
 <link rel="stylesheet" href="css/tv-bord.css">
 <link rel="stylesheet" href="css/tv-schmal.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("ks-tv-theme") || "classic"; } catch (e) { /* privat */ }</script>
 </head>
 <body>
 <canvas id="bg"></canvas>
@@ -62,6 +63,9 @@
   </div>
 </main>
 
+<div class="wait" id="wait" role="status" hidden>
+  <em id="wait-name"></em><span id="wait-text"></span><i class="pie" id="wait-pie"></i>
+</div>
 <div class="osd" id="osd" aria-hidden="true">
   <svg class="osd-icon" id="osd-icon" viewBox="0 0 24 24"></svg>
   <div class="bar" id="osd-bar"><div class="fill" id="osd-fill"></div></div>

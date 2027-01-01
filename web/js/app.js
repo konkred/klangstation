@@ -110,10 +110,49 @@ let settings = null;
 let queueItems = [];
 let seeking = false;
 
+let waitLink = false, loads = 0;
+/* Warte-Dialog des Themes „Bordsystem“: Kreis fuellt sich in Achteln (CSS .pie). Aehnlich in tv.js.
+   Zustaende kommen nur bei Aenderungen: beim Radio darum hoechstens 8 s nach der letzten Meldung warten. */
+function waitReason() {
+  if (waitLink) return ["", "Verbindung zur Klangstation wird hergestellt …"];
+  if (!S) return null;
+  const n = S.now || {}, play = n.state === "play", name = (n.extra || "").split(" · ")[0];
+  if (loads) return ["", document.body.dataset.view === "radio" ? "Sender werden geladen …" : "Bibliothek wird geladen …"];
+  if (!S.mpd_online && !n.title && S.mpd_online !== undefined) return ["", "Player wird gestartet …"];
+  if (play && S.speaker && !S.speaker.streaming && !S.speaker.error) return [S.speaker.name, "wird verbunden …"];
+  if (n.kind === "radio" && (n.extra || "").includes("neuer Versuch")) return [name, "Verbindung unterbrochen, neuer Versuch …"];
+  if (n.kind === "radio" && play && !n.format && !(n.elapsed > 0) && performance.now() - receivedAt < 8000) return [name, "wird geladen …"];
+  return null;
+}
+let waitKey = "", waitTimer = null;
+function updateWait() {
+  const w = document.documentElement.dataset.theme === "bord" ? waitReason() : null;
+  const key = w ? w.join("|") : "";
+  if (key === waitKey) return;
+  waitKey = key;
+  clearTimeout(waitTimer);
+  const el = $("#wait"), show = () => {
+    $("#wait-name").textContent = w[0]; $("#wait-text").textContent = w[1];
+    $("#wait-pie").hidden = !!w[2];
+    el.hidden = false;
+  };
+  if (!w) el.hidden = true;
+  else if (!el.hidden) show();
+  else waitTimer = setTimeout(show, 400);  // was schnell geht, blitzt nicht auf
+}
+setInterval(updateWait, 500);
+// Laufende Ladevorgaenge zaehlen (Bibliothek, Senderlisten)
+const loading = (fn) => async (...a) => {
+  loads++; updateWait();
+  try { return await fn(...a); } finally { loads--; updateWait(); }
+};
+// Kreis neben einem Text, nur im Bordsystem sichtbar
+const PIE = '<i class="pie" aria-hidden="true"></i> ';
+
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
   let ping;
-  ws.onopen = () => { ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 25000); loadQueue(); };
+  ws.onopen = () => { waitLink = false; updateWait(); ping = setInterval(() => ws.readyState === 1 && ws.send("ping"), 25000); loadQueue(); };
   ws.onmessage = (ev) => {
     const msg = JSON.parse(ev.data);
     if (msg.type === "state") { S = msg.data; receivedAt = performance.now(); render(); }
@@ -132,6 +171,7 @@ function connect() {
   };
   ws.onclose = async (ev) => {
     clearInterval(ping);
+    waitLink = ev.code !== 4401;
     $("#lamps").innerHTML = '<span class="lamp"><span>Verbindung getrennt…</span></span>';
     if (ev.code === 4401) {
       // Sitzung abgelaufen oder Schutz eingeschaltet
@@ -439,7 +479,8 @@ async function libGet(url, { cache = true } = {}) {
   return data;
 }
 
-async function renderLibrary() {
+const renderLibrary = loading(loadLibrary);
+async function loadLibrary() {
   const body = $("#lib-body"), crumbs = $("#lib-crumbs");
   try {
     if (lib.q.length >= 2) {
@@ -736,7 +777,8 @@ async function loadCountries() {
 const favs = () => (settings && settings.radio_favorites) || [];
 const isFav = (st) => favs().some((f) => f.uuid === st.uuid);
 
-async function renderRadio() {
+const renderRadio = loading(loadRadio);
+async function loadRadio() {
   const body = $("#radio-body"), crumbs = $("#radio-crumbs");
   if (!settings) await loadSettings(true);
   loadCountries();
@@ -1332,7 +1374,7 @@ $("#share-form [data-f='type']").addEventListener("change", (ev) => {
 });
 $("#share-add").onclick = async () => {
   const btn = $("#share-add");
-  btn.disabled = true; btn.textContent = "Wird eingebunden …";
+  btn.disabled = true; btn.innerHTML = PIE + "Wird eingebunden …";
   try {
     const shares = await post("/api/shares/save", shareFormData());
     settingsRes.shares = shares;
@@ -1419,7 +1461,7 @@ function renderBluetooth() {
     <div class="bt-head">
       ${bt.pairing
         ? `<button type="button" class="btn primary" data-bt="pairing_off">Kopplung beenden</button>
-           <span class="bt-pairing">Sichtbar als „${esc(S.device_name)}“, noch ${bt.pairing_left} s – jetzt am Handy in den Bluetooth-Einstellungen auswählen. Nach dem Koppeln schließt sich das Fenster von selbst.</span>`
+           <span class="bt-pairing">${PIE}Sichtbar als „${esc(S.device_name)}“, noch ${bt.pairing_left} s – jetzt am Handy in den Bluetooth-Einstellungen auswählen. Nach dem Koppeln schließt sich das Fenster von selbst.</span>`
         : `<button type="button" class="btn" data-bt="pairing_on">${ICON("bt")}Neues Gerät koppeln (2 Min.)</button>`}
     </div>
     ${!bt.pairing && bt.just_paired
@@ -1613,7 +1655,7 @@ $("#net-adapters").addEventListener("click", async (ev) => {
   if (!confirm(`IP-Einstellungen von ${card.dataset.name} ändern?\n\n` +
       (viaThis ? `Danach ist Klangstation unter ${target} erreichbar. Öffne die Adresse und bestätige dort innerhalb von 2 Minuten – sonst wird die alte Einstellung wiederhergestellt.`
                : "Bestätige die Änderung danach innerhalb von 2 Minuten, sonst wird die alte Einstellung wiederhergestellt."))) return;
-  b.disabled = true; b.textContent = "Wird angewendet …";
+  b.disabled = true; b.innerHTML = PIE + "Wird angewendet …";
   netBusy = true;
   try {
     await post("/api/network/ipv4", data);
@@ -1634,7 +1676,7 @@ $("#net-wifi").addEventListener("click", async (ev) => {
   if (!b) return;
   const act = b.dataset.net;
   const form = $("#net-wifi .net-join");
-  if (act === "scan") { b.disabled = true; b.textContent = "Sucht …"; await netDo("wifi_scan", {}); return; }
+  if (act === "scan") { b.disabled = true; b.innerHTML = PIE + "Sucht …"; await netDo("wifi_scan", {}); return; }
   if (act === "hidden") { openJoin(null); return; }
   if (act === "pick") { openJoin(net.wifi.networks[+b.closest("[data-i]").dataset.i]); return; }
   if (act === "cancel") { form.hidden = true; form.classList.remove("net-open"); return; }
@@ -1642,7 +1684,7 @@ $("#net-wifi").addEventListener("click", async (ev) => {
     const v = (k) => $(`[data-w='${k}']`, form).value;
     const data = { ssid: v("ssid").trim(), security: v("security"), password: v("password"), hidden: form.dataset.hidden === "1" };
     if (!data.ssid) { toast("Bitte den WLAN-Namen eingeben.", true); return; }
-    b.disabled = true; b.textContent = "Verbindet …";
+    b.disabled = true; b.innerHTML = PIE + "Verbindet …";
     netBusy = true;
     try {
       await post("/api/network/wifi_connect", data);
@@ -1662,7 +1704,7 @@ $("#net-wifi").addEventListener("click", async (ev) => {
     return;
   }
   const row = b.closest("[data-uuid]");
-  if (act === "up") { b.disabled = true; b.textContent = "Verbindet …"; await netDo("wifi_up", { uuid: row.dataset.uuid }); return; }
+  if (act === "up") { b.disabled = true; b.innerHTML = PIE + "Verbindet …"; await netDo("wifi_up", { uuid: row.dataset.uuid }); return; }
   if (act === "forget") {
     const active = (net.wifi.saved.find((x) => x.uuid === row.dataset.uuid) || {}).device;
     if (!confirm("Dieses WLAN vergessen? Das Passwort muss danach neu eingegeben werden." + (active ? WIFI_CUT() : ""))) return;
@@ -1765,7 +1807,7 @@ function updateProgress(st) {
     el.innerHTML = `<b>Update fehlgeschlagen:</b> ${esc(st.error || "unbekannter Fehler")}. Die letzten Zeilen stehen unten.`;
     renderUpdate();
   } else {
-    el.innerHTML = "<b>Update läuft …</b> Das dauert meist ein bis drei Minuten, auf einem Raspberry Pi auch länger. Klangstation startet dabei neu.";
+    el.innerHTML = PIE + "<b>Update läuft …</b> Das dauert meist ein bis drei Minuten, auf einem Raspberry Pi auch länger. Klangstation startet dabei neu.";
   }
 }
 function watchUpdate() {
@@ -1920,7 +1962,7 @@ $("#upload-close").onclick = () => {
 $("#net-search").onclick = async () => {
   const btn = $("#net-search"), msg = $("#net-msg");
   btn.disabled = true;
-  msg.textContent = "Suche läuft …";
+  msg.innerHTML = PIE + "Suche läuft …";
   try {
     const { speakers } = await post("/api/speakers/search", {});
     const known = new Set($$("#out-list input").map((i) => i.value));
@@ -1936,7 +1978,7 @@ $("#net-search").onclick = async () => {
 async function speakerAction(action, data, done) {
   const buttons = ["#net-add", "#net-rename", "#net-remove"].map((s) => $(s)), msg = $("#net-msg");
   buttons.forEach((b) => { b.disabled = true; });
-  msg.textContent = action === "add" ? "Gerät wird abgefragt …" : "";
+  msg.innerHTML = action === "add" ? PIE + "Gerät wird abgefragt …" : "";
   try {
     done((await post("/api/speakers/" + action, data)).speakers, msg);
   } catch (e) { msg.textContent = e.message || ""; }

@@ -65,11 +65,17 @@ function elapsedNow() {
   return n.duration ? Math.min(e, n.duration) : e;
 }
 
+// Beim naechsten Start gleich im richtigen Theme, nicht erst nach dem ersten Zustand
+function rememberTheme(name) {
+  try { if (localStorage.getItem("ks-tv-theme") !== name) localStorage.setItem("ks-tv-theme", name); } catch (e) { /* privat */ }
+}
 function render() {
   if (!S) return;
   const n = S.now || {};
   $("#device").textContent = S.device_name || "";
   document.documentElement.dataset.theme = S.tv_theme || "classic";
+  rememberTheme(S.tv_theme || "classic");
+  updateWait();
   // „Läuft gerade“ bei Wiedergabe und kurz pausiert; sonst Bildschirmschoner
   const active = n.kind && (n.state === "play" || n.state === "pause") && (n.title || n.artist);
   $("#playing").hidden = !active;
@@ -481,6 +487,44 @@ function renderPlayback(n) {
   else if (prev.state === "pause" && cur.state === "play") osdShow("play", "Weiter");
 }
 
+let waitLink = true, pairSeen = false, pairDone = 0;
+/* Warte-Dialog des Themes „Bordsystem“: Kreis fuellt sich in Achteln (CSS .pie). Aehnlich in app.js.
+   Zustaende kommen nur bei Aenderungen: beim Radio darum hoechstens 8 s nach der letzten Meldung warten. */
+function waitReason() {
+  if (waitLink) return ["", "Verbindung zur Klangstation wird hergestellt …"];
+  if (!S) return null;
+  const n = S.now || {}, play = n.state === "play", name = (n.extra || "").split(" · ")[0];
+  const bt = S.bluetooth || {};
+  if (bt.pairing) { pairSeen = true; return [S.device_name || "", "wartet auf Verbindung vom Bluetooth-Gerät …"]; }
+  if (pairSeen && bt.just_paired) {
+    pairDone = pairDone || performance.now();
+    if (performance.now() - pairDone < 4000) return [bt.just_paired, "wurde gekoppelt", true];
+  }
+  pairSeen = false; pairDone = 0;
+  if (!S.mpd_online && !n.title && S.mpd_online !== undefined) return ["", "Player wird gestartet …"];
+  if (play && S.speaker && !S.speaker.streaming && !S.speaker.error) return [S.speaker.name, "wird verbunden …"];
+  if (n.kind === "radio" && (n.extra || "").includes("neuer Versuch")) return [name, "Verbindung unterbrochen, neuer Versuch …"];
+  if (n.kind === "radio" && play && !n.format && !(n.elapsed > 0) && performance.now() - receivedAt < 8000) return [name, "wird geladen …"];
+  return null;
+}
+let waitKey = "", waitTimer = null;
+function updateWait() {
+  const w = document.documentElement.dataset.theme === "bord" ? waitReason() : null;
+  const key = w ? w.join("|") : "";
+  if (key === waitKey) return;
+  waitKey = key;
+  clearTimeout(waitTimer);
+  const el = $("#wait"), show = () => {
+    $("#wait-name").textContent = w[0]; $("#wait-text").textContent = w[1];
+    $("#wait-pie").hidden = !!w[2];
+    el.hidden = false;
+  };
+  if (!w) el.hidden = true;
+  else if (!el.hidden) show();
+  else waitTimer = setTimeout(show, 400);  // was schnell geht, blitzt nicht auf
+}
+setInterval(updateWait, 500);
+
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
   ws.onmessage = (ev) => {
@@ -493,6 +537,7 @@ function connect() {
     }
   };
   ws.onclose = (ev) => {
+    waitLink = ev.code !== 4401;
     $("#idle-hint").textContent = ev.code === 4401
       ? "Anmeldung nötig – bitte Klangstation im Browser öffnen und anmelden"
       : "Verbindung zur Klangstation wird hergestellt …";
@@ -500,7 +545,7 @@ function connect() {
     osdLast = null; playLast = null;
     setTimeout(connect, ev.code === 4401 ? 15000 : 2000);
   };
-  ws.onopen = () => { $("#idle-hint").textContent = ""; };
+  ws.onopen = () => { waitLink = false; $("#idle-hint").textContent = ""; updateWait(); };
 }
 
 /* Dezenter Hintergrund: langsam treibende Leuchtbaender, nur bei Wiedergabe lebhafter.

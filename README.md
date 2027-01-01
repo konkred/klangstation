@@ -351,7 +351,8 @@ sie. Überblenden geht mit 2, 5 oder 10 Sekunden. Bei *Bit-perfekt* ist beides a
 
 **Klassisch** (Media Player der 2000er, oben), **Frutiger Aero** (Glas und Himmel, Bibliothek oben rechts), **Nacht**
 (fast schwarz, für dunkle Räume), **Winamp Classic**, **Aqua** (Mac OS X um 2004), **Hi-Fi-Anlage** (Holz und VU-Meter),
-**Luna** (Windows XP) und **Bordsystem** (Navi-Bildschirm im Auto um 2010: goldene Menüleiste, gekippte CD-Hülle, rote Nadel).
+**Luna** (Windows XP) und **Bordsystem** (Navi-Bildschirm im Auto um 2010: goldene Menüleiste, gekippte CD-Hülle, rote Nadel;
+muss Klangstation warten, füllt sich ein Kreis in Achteln).
 
 Die **Oberfläche** stellt man unter *Optionen › Ausgabe › Auf diesem Gerät* ein. Die Wahl gilt nur für diesen
 Browser, jedes Handy und jeder PC kann ein anderes Erscheinungsbild haben. „Automatisch“ nimmt Nacht, solange

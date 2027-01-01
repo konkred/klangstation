@@ -387,10 +387,14 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 
 ### Noch offen
 
+* **Küchen-Pi war am 01.01.2027 morgens nicht erreichbar** (nach 7:25 Uhr, da lief noch ein Zeitgeber; Nutzer hat ihn 10:09 neu gestartet). Ursache
+  offen, Verdacht WLAN (brcmfmac, Stromsparen an, Wechsel zwischen 2,4 und 5 GHz mit Abbrüchen). Pi OS hält das Journal nur im RAM, darum keine
+  Spuren. Seit 01.01., 22 Uhr: `wifi.powersave=2` (`/etc/NetworkManager/conf.d/90-klangstation-wlan.conf`) und dauerhaftes Journal, höchstens
+  100 MB (`/etc/systemd/journald.conf.d/90-klangstation.conf`). Beim nächsten Ausfall `journalctl -b -1`; bewährt es sich, in den Installer.
 * **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
 * **Andere `/tv`-Themes auf alter Grafik:** „Klassisch“ kostet am Beetle rund 1,5 Kerne (siehe Lehren, Kiosk); sparsamer machen nur nach Absprache.
-* **Küchen-Pi, stumm und ohne Nutzer** (als Nächstes, wenn dort nichts spielt): Freigabe der Lautsprecher nach 5 min Stille (MRX-5,
-  Denon); Webradio-Netzausfall; Obergrenze bei UPnP/Bluetooth, soweit ohne Handy möglich.
+* **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer). Obergrenze bei
+  Bluetooth am Küchen-Pi (braucht das Handy).
 * **Netzwerk-Lautsprecher, mit dem Nutzer:** Denon: Eingangswechsel am Receiver während der Wiedergabe, Dauerlauf. MRX-5: fehlen nach
   Pause/Weiter bis ~1,5 s Musik?
 * **Pi am Fernseher** (Pi OS Lite, `--tv-headless`): Wecker mit CEC (Fernseher an?), Ruhebildschirm, Equalizer an vc4hdmi
@@ -605,6 +609,11 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   angepasstes librespot aktiv, nichts spielt.
 * Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
   keine Warnungen, Pi 44 °C, nicht gedrosselt.
+* Freigabe nach Stille im Alltag (01.01.2027, Protokoll): 5 min nach dem Ende der Wiedergabe freigegeben, kein Fehler. Danach 12 h Laufzeit:
+  Python 54 MB, 5 % eines Kerns, 38 °C, nicht gedrosselt, keine Neustarts.
+* Stumm (Lautstärke 0) am 01.01.2027, 0.2.34: nach der Freigabe spielt der MRX-5 ~4 s nach dem Start wieder. Internetausfall 90 s (Sperrrouten für
+  alles außerhalb des Heimnetzes, Webradio SWR3): Hinweis im Log nach 28 s, 6 s nach Rückkehr spielt es wieder, Verbindung zur Box bleibt.
+  Obergrenze 20: Regler, Drehrad und UPnP-App sofort auf 20 zurück, App zeigt es an; Nachtmodus (10) ebenso.
 * Bei Pause sinkt die Verzögerung von 2,6 auf 1 s; ob dabei Musik fehlt, ist nicht gehört (siehe Noch offen).
 
 **Küchen-Pi mit Denon AVR-X1800H, 31.12.2026** (0.2.34)

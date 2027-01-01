@@ -82,6 +82,8 @@ html[data-theme="bord"] .with-lyrics .album { font-size: 2.6vh; padding: 0; orde
 html[data-theme="bord"] .with-lyrics .progress { margin: 1.5vh 0; }
 html[data-theme="bord"] .with-lyrics .scale { height: 4.5vh; margin-top: 1.2vh; }
 html[data-theme="bord"] .lyrics { order: 3; height: 34vh; margin: 0; }
+/* auch im Sparmodus: sonst bewegt sich hier nichts, und der Text rollt nur kurz beim Zeilenwechsel */
+html[data-sparsam][data-theme="bord"] .lyrics-inner:not(.plain-mode) { transition: transform .5s ease; }
 html[data-theme="bord"] .lyrics .line { padding: .6vh 1.6vh; color: #a0966f; transition: none; }
 html[data-theme="bord"] .lyrics .line.now { background: #ece38f; color: var(--dunkel); transform: none; text-shadow: none; }
 html[data-theme="bord"] .lyrics .line.note.now span.on { color: var(--dunkel); animation: none; }

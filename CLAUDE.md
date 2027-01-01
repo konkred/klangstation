@@ -283,6 +283,8 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Die anderen Themes sparen seit 0.2.36 von selbst (`setWeak` in `tv.js`, `data-sparsam`): kein WebGL oder Software-Grafik, sonst ruckelnde
   Bildabstände; dann 8 Bilder/s, keine Übergänge, kein `backdrop-filter`. Beetle bei Wiedergabe vorher/nachher: Klassisch 169/26 %, Aero 133/29,
   Nacht 188/21, Winamp 213/21, Aqua 170/26, Hi-Fi 191/28, Luna 208/39, Bordsystem 11 %. Trägheit (Pegel, Zeiger) nach Zeit statt je Bild rechnen.
+  Kurze Bewegung ist dagegen billig: Im „Bordsystem“ rollt der Liedtext seit 0.2.39 auch im Sparmodus weich weiter (0,5 s je Zeile, 60 Bilder/s,
+  Beetle 12–36 % statt 5 % eines Kerns, je nach Tempo des Textes).
 * **`top` zeigt am Beetle ~25 % „wa“** (und hohen IO-Druck), obwohl die Platte ruht: vermutlich MPD mit io_uring, kein Fehler.
 * **Chromium auf englischem System** bietet im Kiosk an, die deutsche Seite zu übersetzen →
   `--disable-features=Translate --lang=de` in `ks-tv-kiosk`, `tv.html` mit `translate="no"`.

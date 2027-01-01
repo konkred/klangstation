@@ -44,7 +44,7 @@ eigene Musik auf Lautsprechern und Receivern, die das selbst nicht oder nur schl
 | Lautstärke & Übergänge | Angleichen nach ReplayGain (Album/Titel automatisch) oder dynamisch, Überblenden 2–10 s; nicht bei bit-perfekt; Startlautstärke und Obergrenze |
 | Equalizer | zehn Bänder mit Voreinstellungen für alle Quellen (`alsaequal`, nur Debian und Raspberry Pi OS); nicht bei bit-perfekt |
 | Handy | als App auf den Homescreen legen; auf Wunsch Titel, Cover und Tasten im Sperrbildschirm (Bibliothek, Radio, CD) |
-| Erscheinungsbild | sieben zur Wahl, von Media Player der 2000er bis Windows XP (siehe [Erscheinungsbild](#erscheinungsbild)) |
+| Erscheinungsbild | acht zur Wahl, von Media Player der 2000er über Windows XP bis zum Navi-Bildschirm aus dem Auto (siehe [Erscheinungsbild](#erscheinungsbild)) |
 | Netzwerk | Adapter anzeigen, DHCP oder feste Adresse (mit Rücknahme), WLAN auch per USB-Stick, SSH ein/aus, Port der Weboberfläche |
 | Info | Board, Prozessor, Arbeitsspeicher (Typ, Takt, belegte Steckplätze), Laufwerk, Akku und Betriebssystem; Neustart und Herunterfahren |
 | Zugangsschutz | optionales Passwort für die Optionen oder die ganze Oberfläche; API-Token für Home Assistant und Skripte |
@@ -109,7 +109,7 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Zubehör | Getestet mit | Hinweis |
 |---|---|---|
 | Tonausgang | Klinke (Pi), HDMI, DisplayPort, PC-Lautsprecher, Laptop-Lautsprecher; 5.1/7.1 nur ohne echte Karte geprüft | USB-DACs und I²S-HATs werden erkannt, sind aber nicht getestet |
-| Fernseher | Fernseher an HDMI (Pi, Laptop), DP-Monitor | CEC am Pi wird nach dem Neuaufsetzen geprüft; am PC braucht CEC einen USB-Adapter |
+| Fernseher | Fernseher an HDMI (Pi, Laptop), DP-Monitor | CEC am Pi unter Pi OS Lite noch nicht geprüft; am PC braucht CEC einen USB-Adapter |
 | CD-Laufwerk | USB-Laufwerk Samsung SE-218GN | USB-Laufwerk am Pi nur mit Y-Kabel oder aktivem Hub |
 | Bluetooth | eingebaut am Laptop und am Pi 4 | |
 | Netzwerk-Lautsprecher | Pioneer MRX-5, Denon AVR-X1800H | am Pi 4 im WLAN |
@@ -148,7 +148,7 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Erscheinungsbilder | | ✓ | |
 | Laptop: Deckel, Bildschirm am Fernseher | | | ✓ |
 
-Leere Felder sind dort noch nicht geprüft. Der Pi wird gerade mit Raspberry Pi OS Lite neu aufgesetzt, danach folgen
+Leere Felder sind dort noch nicht geprüft. Am Pi folgen noch
 CEC, Freigabe über SMB, Equalizer und die übrigen Punkte.
 
 </details>
@@ -350,13 +350,14 @@ sie. Überblenden geht mit 2, 5 oder 10 Sekunden. Bei *Bit-perfekt* ist beides a
 ### Erscheinungsbild
 
 **Klassisch** (Media Player der 2000er, oben), **Frutiger Aero** (Glas und Himmel, Bibliothek oben rechts), **Nacht**
-(fast schwarz, für dunkle Räume), **Winamp Classic**, **Aqua** (Mac OS X um 2004), **Hi-Fi-Anlage** (Holz und VU-Meter) und
-**Luna** (Windows XP).
+(fast schwarz, für dunkle Räume), **Winamp Classic**, **Aqua** (Mac OS X um 2004), **Hi-Fi-Anlage** (Holz und VU-Meter),
+**Luna** (Windows XP) und **Bordsystem** (Navi-Bildschirm im Auto um 2010: goldene Menüleiste, gekippte CD-Hülle, rote Nadel).
 
 Die **Oberfläche** stellt man unter *Optionen › Ausgabe › Auf diesem Gerät* ein. Die Wahl gilt nur für diesen
 Browser, jedes Handy und jeder PC kann ein anderes Erscheinungsbild haben. „Automatisch“ nimmt Nacht, solange
 das Handy oder der PC dunkel eingestellt ist, sonst Klassisch. **„Läuft gerade“** stellt *Optionen › Fernseher ›
-Erscheinungsbild* für alle Bildschirme ein, die `/tv` zeigen.
+Erscheinungsbild* für alle Bildschirme ein, die `/tv` zeigen; **Bordsystem** hat dort zusätzlich eine
+Quellenleiste, eine Skala mit roter Nadel und im Ruhezustand eine Zeigeruhr.
 
 ### Handy
 

@@ -2257,7 +2257,7 @@ $("#alarm-list").addEventListener("click", async (ev) => {
 
 /* =========================================================== Erscheinungsbild (pro Geraet) */
 const THEME_COLOR = { classic: "#0e1e3d", aero: "#3fa9e6", nacht: "#101216", winamp: "#1f1f29", aqua: "#a9adb3",
-  hifi: "#2a2621", luna: "#0a5fe6" };
+  hifi: "#2a2621", luna: "#0a5fe6", bord: "#0b0a08" };
 // bars: oben, Mitte, unten
 const VIS_PAL = {
   classic: { bars: ["#c6f1ff", "#2fb4ff", "#0b3c8c"], mirror: "rgba(47,180,255,0.18)", peak: "#e8f8ff",
@@ -2274,6 +2274,8 @@ const VIS_PAL = {
     rings: ["rgba(255,181,71,.55)", "rgba(240,140,40,.4)", "rgba(200,90,30,.3)"] },
   luna: { bars: ["#ffffff", "#7fc6ff", "#2a5fd0"], mirror: "rgba(127,198,255,0.18)", peak: "#ffffff",
     rings: ["rgba(127,198,255,.6)", "rgba(95,191,76,.5)", "rgba(255,200,80,.4)"] },
+  bord: { bars: ["#f3e9b4", "#b39a5f", "#4a3f22"], mirror: "rgba(179,154,95,0.12)", peak: "#f5efdc",
+    rings: ["rgba(216,200,152,.45)", "rgba(179,154,95,.4)", "rgba(130,148,74,.35)"] },
 };
 // "auto": Nacht, solange das System dunkel eingestellt ist, sonst Klassisch
 const darkScheme = matchMedia("(prefers-color-scheme: dark)");
@@ -2329,10 +2331,11 @@ const vis = {
   vu: [0, 0],
 };
 try { vis.mode = Math.max(0, vis.modes.indexOf(localStorage.getItem("ks-vis") || "Balken")); } catch (e) { /* privat */ }
-// Bei der Hi-Fi-Anlage werden aus den Balken zwei VU-Meter
+// Bei der Hi-Fi-Anlage werden aus den Balken zwei VU-Meter, beim Bordsystem stehende Wellen (theme-bord.css)
 function visLabel() {
-  const hifi = document.documentElement.dataset.theme === "hifi";
-  $("#vis-switch").textContent = hifi && vis.mode === 0 ? "VU-Meter" : vis.modes[vis.mode];
+  const own = { hifi: "VU-Meter", bord: "Wellen" }[document.documentElement.dataset.theme];
+  $("#vis-switch").textContent = own && vis.mode === 0 ? own : vis.modes[vis.mode];
+  vis.canvas.parentElement.dataset.vis = vis.mode;
 }
 visLabel();
 $("#vis-switch").onclick = () => {
@@ -2362,8 +2365,8 @@ function drawVis(t) {
   g.fillStyle = "rgba(0,0,0,0.35)";
   g.fillRect(0, 0, w, h);
   g.globalCompositeOperation = "source-over";
-  if (vis.mode === 2) { g.clearRect(0, 0, w, h); return; }
   const theme = document.documentElement.dataset.theme;
+  if (vis.mode === 2 || (vis.mode === 0 && theme === "bord")) { g.clearRect(0, 0, w, h); return; }
   const P = VIS_PAL[theme] || VIS_PAL.classic;
 
   if (vis.mode === 0 && theme === "hifi") {

@@ -30,7 +30,10 @@ was nicht im Code steht: Absprachen, Testgeräte, Arbeitsweise, Lehren aus der F
   `js/tv.js`, `css/tv.css`). Themes liegen je in einer eigenen Datei (`css/theme-<name>.css`, `css/tv-<name>.css`) und
   greifen nur unter `html[data-theme=…]`: die Oberfläche merkt sich das Theme pro Browser (localStorage, „auto“ =
   Nacht bei dunklem System), `/tv` folgt der Einstellung `tv_theme` (Liste in `config.TV_THEMES`).
-  `theme-dunkel.css` macht für Nacht, Winamp und Hi-Fi die hellen Listen und Dialoge dunkel (über Variablen wie
+  „Bordsystem“ (`theme-bord.css`, `tv-bord.css`, 0.2.35, Navi-Bildschirm im Auto nach Mercedes COMAND; den Markennamen nicht verwenden):
+  Menüleiste in der Oberfläche oben statt links, stehende Wellen statt Balken; auf `/tv` baut `tv.js` Quellenleiste, Skala und Zeigeruhr; Schrift PT Sans unverändert in `web/fonts/` (OFL: geänderte Fassungen
+  dürften nicht mehr so heißen, darum nicht verkleinern).
+  `theme-dunkel.css` macht für Nacht, Winamp, Hi-Fi und Bordsystem die hellen Listen und Dialoge dunkel (über Variablen wie
   `--card`, `--btn-top`). Eigene Bilder je Theme: `VIS_PAL`/VU-Meter in `app.js`, `draw()` in `tv.js`.
 * `system/` – systemd-Units, udev-Regel, Hilfsskripte. `ks-netmount` ist ein root-Hilfsdienst
   (Socket nur für Gruppe klangstation): SMB/NFS lesend einhängen, gerippte CDs auf USB speichern. `ks-netadmin`
@@ -58,18 +61,18 @@ laptop-spezifische Neuerungen kommen (Deckel, Akku, eingebautes Display, Laptop-
 | Gerät | Zugang | Hinweise |
 |---|---|---|
 | **Test-PC**: Thin Client 10ZiG 6000q-1 (Hostname `KlangStation`), Celeron J4125 (4 Kerne, ohne AVX), 8 GB, SSD 512 GB, **Debian 13 ohne Desktop** | `ssh root@10.0.0.190` bzw. `KlangStation.fritz.box` (SSH-Key, zu Hause, Kabel unter ifupdown; IPv6 `fd20:fb6d:4793:0:2e0:c5ff:fe2b:4050` mit `-o HostKeyAlias=10.0.0.190`) | root erlaubt, Neustart ja, Herunterfahren nur mit dem Nutzer; kein `sudo` installiert (in Skripten `runuser -u klangstation`); eingebaute Lautsprecher (ALC888-VD), Intel-HDMI/DP (Monitor an DP-1 = HDMI 0); kein WLAN, kein Bluetooth-Adapter; Testskripte `t_*.py`, `t_sec.sh` in `/root` |
-| Raspberry Pi zu Hause (Hostname `raspberrypi`), Raspberry Pi OS (Debian 13 trixie) mit Desktop, aarch64 | `ssh pi@raspberrypi` (SSH-Key) | sudo ohne Passwort; Fernseher mit CEC an HDMI 0; **Desktop: Installer lehnt seit 0.2.18 ab** – für weitere Tests Pi OS Lite neu aufsetzen (mit dem Nutzer) |
 | Raspberry Pi 4 (4 GB) unterwegs (Hostname `KlangStation-PiLite`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@192.168.8.170` (SSH-Key, mobiler Reise-Router) | sudo ohne Passwort; Fernseher an HDMI 0; Synology dort nicht erreichbar |
+| Wincor Nixdorf Beetle (Hostname `Soundbird`, nach den Fujitsu-Soundbird-Boxen daran), Debian 13, `--tv-headless` | `ssh root@10.0.0.100` bzw. `Soundbird.fritz.box` (zu Hause) | seit 01.01.2027, vom Nutzer nach README installiert; Core 2 Quad Q9400 (ohne AVX), 8 GB, Intel-4-Grafik (G45), Monitor 1280x1024 an HDMI-A-2, Ton über USB-Karte ICUSBAUDIO7D (CM106), kein Bluetooth-Adapter; `last.sh` in `/root` misst die CPU des Kiosks |
 | Dell Latitude 5501 (Hostname `Dell-Latitude-KlangTest`, i5-9400H, 32 GB), Debian 13.7 ohne Desktop, x86_64 – **nur für laptop-spezifische Neuerungen** | `ssh debiandell@10.0.0.174` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; WLAN (Intel CNVi) über ifupdown/wpa_supplicant, nicht NetworkManager; HDA-Treiber (ALC3204 + Intel-HDMI), kein SOF |
-| Raspberry Pi 4 (4 GB) Küche (Hostname `KlangStation-Kueche`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@10.0.0.88` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; Gateway für den MRX-5, seit 31.12.2026 |
-| Pioneer MRX-5 („Lautsprecher in der Küche“) | `10.0.0.25` (Kabel) | Netzwerk-Lautsprecher: UPnP 8888, eISCP 60128, Cast 8009; steht im Wohnbereich – Ton nur mit dem Nutzer |
+| Raspberry Pi 4 (4 GB) Küche (Hostname `KlangStation-Kueche`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@10.0.0.88` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; Gateway für MRX-5 und Denon, seit 31.12.2026; auf der SD-Karte des früheren Pi zu Hause (`raspberrypi`, Desktop), den gibt es nicht mehr |
+| Pioneer MRX-5 („Lautsprecher in der Küche“) | `10.0.0.25` (Kabel) | Netzwerk-Lautsprecher, heißt am Gerät und in Spotify seit 31.12.2026 „Nicht benutzen“: UPnP 8888, eISCP 60128, Cast 8009; steht im Wohnbereich – Ton nur mit dem Nutzer |
 | Denon AVR-X1800H („Wohnzimmer“) | `10.0.0.22` | Receiver mit HEOS: UPnP 60006 (`/upnp/desc/aios_device/aios_device.xml`), Telnet 23, HEOS 1255, AirPlay 7000; im Standby erreichbar; Ton nur mit dem Nutzer |
 | NFS auf dem Laptop | `192.168.8.155:/mnt/nfsshare` (vom Nutzer angelegt, Adresse im Reise-Netz per DHCP) | Testalben von Claude nach den Tests gelöscht, Freigabe ist leer |
 | Synology | `//10.0.0.15/Musik` (am Pi als „Synology Test2“, ~930 Titel); früher `//10.0.0.10/TestMusik` | Zugangsdaten trägt der Nutzer selbst in der Oberfläche ein |
 
 Gearbeitet wird auf einem Laptop mit AlmaLinux 10.2 (`konnis-Latitude`, Bash). Dessen SSH-Key ist auf den
-Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdns) – zu Hause den Pi darum über
-`raspberrypi` ansprechen (Router-DNS, nur IPv6-Adressen), unterwegs über die IP.
+Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdns) – die Geräte darum
+über die IP ansprechen.
 
 ### Einspielen
 
@@ -269,6 +272,9 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * **Kiosk (`--tv-headless`):** Chromium startet sonst PipeWire/WirePlumber in der Kiosk-Sitzung, WirePlumber
   setzt die ALSA-Regler zurück (HDMI/DP stumm) → für den Benutzer klangstation maskiert. Dienst an
   `multi-user.target`, nicht `graphical.target`.
+* **Dauernde Bewegung auf `/tv` kostet auf alter Grafik viel** (Beetle, G45): Wiedergabe 143 % eines Kerns (GPU-Prozess allein 99 %), ohne
+  gleitenden Fortschrittsbalken (`transition: width .5s`) und ohne `requestAnimationFrame`-Schleife 25–30 %. „Bordsystem“ zeichnet darum nur
+  bei Änderungen, das Coverband springt alle 10 s um ein Cover (`steps()`).
 * **Chromium auf englischem System** bietet im Kiosk an, die deutsche Seite zu übersetzen →
   `--disable-features=Translate --lang=de` in `ks-tv-kiosk`, `tv.html` mit `translate="no"`.
 * **Kiosk lädt neue Oberflächen-Dateien nicht von selbst** → `web_build` im Zustand (Kennung aus Pfad, Größe und
@@ -293,7 +299,7 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * **Liedtexte:** eingebettete Texte (Tag `LYRICS`) nicht über MPD `readcomments` lesen – mehrzeilige Werte
   passen nicht ins Zeilenprotokoll. Darum nur `.lrc` neben der Datei und LRCLIB.
 * **Einstellungen am Handy zu breit:** `fieldset` hat standardmäßig `min-width: min-content` und wächst mit dem
-  breitesten Inhalt aus dem Raster → `fieldset { min-width: 0 }`.
+  breitesten Inhalt aus dem Raster → `fieldset { min-width: 0 }`. Ebenso `.share-list` (lange WLAN-Namen): Spalten mit `minmax(0, 1fr)` (0.2.35).
 * **„Zuletzt gehört“ ohne Cover:** Beim Start des Kiosk-Browsers ist das Fenster kurz 0 × 0 groß → Anzahl der Band-Kopien
   `Infinity`, `repeat` warf, der Schlüssel war schon gemerkt → Band blieb für immer leer. Schlüssel erst nach dem Aufbau merken,
   Größe im Schlüssel, bei `resize` neu bauen (0.2.28).
@@ -381,22 +387,31 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 
 ### Noch offen
 
-* **Pi** (zu Hause, erst mit dem Nutzer Pi OS Lite neu aufsetzen): Installation mit `--tv-headless`; Wecker mit CEC (Fernseher
-  an?) und Ruhebildschirm am Fernseher; Equalizer an vc4hdmi (`default:CARD=…` als slave); Synology/SMB samt Ausfall und „Neu“ bei
-  großer Bibliothek (Dauer von `sort -Last-Modified`); Obergrenze bei UPnP/Bluetooth; eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit
-  Kabel testen); Bluetooth mit iPhone (eingebaut); UPnP; Webradio-Netzausfall; Spotify/AirPlay nach dem Neuaufsetzen erneut; Update-Knopf
-  und Sicherung (vor dem Neuaufsetzen: Sicherung vom alten Pi ziehen).
-* **Thin Client:** Bluetooth geht dort nicht (kein Adapter).
+* **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
+* **Andere `/tv`-Themes auf alter Grafik:** „Klassisch“ kostet am Beetle rund 1,5 Kerne (siehe Lehren, Kiosk); sparsamer machen nur nach Absprache.
+* **Küchen-Pi, stumm und ohne Nutzer** (als Nächstes, wenn dort nichts spielt): Freigabe der Lautsprecher nach 5 min Stille (MRX-5,
+  Denon); Webradio-Netzausfall; Obergrenze bei UPnP/Bluetooth, soweit ohne Handy möglich.
+* **Netzwerk-Lautsprecher, mit dem Nutzer:** Denon: Eingangswechsel am Receiver während der Wiedergabe, Dauerlauf. MRX-5: fehlen nach
+  Pause/Weiter bis ~1,5 s Musik?
+* **Pi am Fernseher** (Pi OS Lite, `--tv-headless`): Wecker mit CEC (Fernseher an?), Ruhebildschirm, Equalizer an vc4hdmi
+  (`default:CARD=…` als slave).
+* **Pi, sonstiges:** Synology/SMB samt Ausfall und „Neu“ bei großer Bibliothek (Dauer von `sort -Last-Modified`; Zugangsdaten trägt der
+  Nutzer ein); eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit Kabel testen); Update-Knopf und Sicherung.
+  Unter Pi OS Lite schon bestanden (Küchen-Pi): Spotify, AirPlay, Bluetooth, UPnP, Webradio, Neustart.
+* **Thin Client:** 0.2.32–0.2.34 dort noch nicht installiert (Update, danach die üblichen stummen Tests; muss eingeschaltet sein).
+  Bluetooth geht dort nicht (kein Adapter).
+* **MusicBrainz drosselt** (503) auch bei wenigen, richtigen Anfragen; bei AirPlay fehlt dann das Cover. Ursache offen, vom Nutzer
+  zurückgestellt (31.12.2026).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
   Klangstations eigene Quellen geben sich das Gerät gegenseitig frei; ohne Desktop kommt der Fall praktisch nicht vor.
 * **iPhone-Cover über AirPlay abgeschnitten** (shairport-sync 4.3.7 aus Debian, siehe Lehren): evtl. mit neuerer shairport-sync
   prüfen; bis dahin MusicBrainz.
 * Mit Ton im Alltag (Nutzer): echter Wecker über Nacht mit Radiosender; Radio im Sperrbildschirm; Hochladen vom iPhone und
   Ordnerwahl mit echtem Dateidialog.
-* **Ganz zum Schluss:** Dauerlauf am Pi (nur auf Wunsch des Nutzers). `ks-dauerlauf.sh` liegt in `/home/pi`
-  (Pi zu Hause), läuft als transienter Dienst per `systemd-run` und schreibt 24 h lang alle 5 min nach
+* **Ganz zum Schluss:** Dauerlauf am Pi (nur auf Wunsch des Nutzers). `ks-dauerlauf.sh` lag auf dem
+  früheren Pi zu Hause und ist weg, also neu schreiben: läuft als transienter Dienst per `systemd-run` und schreibt 24 h lang alle 5 min nach
   `/home/pi/ks-dauerlauf.csv` (RSS Python/MPD, FDs, CLOSE-WAIT, Dienst-Neustarts, Warnungen, Zustand, Temperatur,
-  `vcgencmd get_throttled`). Nach dem Neuaufsetzen erst wieder hinlegen.
+  `vcgencmd get_throttled`).
 * Hardware: Das USB-CD-Laufwerk (Samsung SE-218GN) löst am Pi „over-current“ aus → Y-Kabel oder aktiver Hub.
   CD-/USB-Tests darum am Thin Client.
 
@@ -422,7 +437,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 
 ### Bestanden
 
-**Pi zu Hause (Desktop), 26.10.2026**
+**Früherer Pi zu Hause (Desktop, am 31.12.2026 überschrieben), 26.10.2026**
 
 * Installation und Update per `install.sh` (Daten erhalten; apt hob nur `ntfs-3g` auf deb13u3).
 * Neustart während Spotify: Web nach 32 s, alles wieder da, kein ungefragtes Weiterspielen.
@@ -452,7 +467,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Pfaden und Tags; Ausfall 90 s (stumm): Puffer reicht ~27 s, nach 15 s Stillstand pausiert, 4 s nach Rückkehr
   an derselben Stelle weiter.
 
-**Pi zu Hause, 01.11.2026 – Update vom Stand 26.10.**
+**Früherer Pi zu Hause, 01.11.2026 – Update vom Stand 26.10.**
 
 * Erreichbar unter 10.0.0.142 (WLAN) bzw. per Kabel; Host-Key per `-o HostKeyAlias=raspberrypi` geprüft.
 * `install.sh` (Desktop, ohne `--tv-headless`): 3 min 32 s, EXIT 0, `ks-netadmin.socket` neu, alle Dienste laufen.
@@ -590,7 +605,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   angepasstes librespot aktiv, nichts spielt.
 * Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
   keine Warnungen, Pi 44 °C, nicht gedrosselt.
-* Noch offen: Freigabe nach 5 min an der echten Box; ob bei Pause bis ~1,5 s Musik fehlen (Verzögerung sinkt danach von 2,6 auf 1 s).
+* Bei Pause sinkt die Verzögerung von 2,6 auf 1 s; ob dabei Musik fehlt, ist nicht gehört (siehe Noch offen).
 
 **Küchen-Pi mit Denon AVR-X1800H, 31.12.2026** (0.2.34)
 
@@ -598,7 +613,6 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * Spotify mit iPhone (laut Nutzer): läuft; Klangstation schaltet den Denon aus dem Standby ein, Lautstärke am Handy stellt ihn (Protokoll).
 * Stumm: siehe Lehren (Kaltstart, Titelsprung, Pause). Neustart von Klangstation lässt seine Lautstärke unverändert.
 * AirPlay und Bluetooth mit iPhone sowie Webradio über den Denon, auch direkter Wechsel von Radio auf Bluetooth (laut Nutzer): laufen.
-* Noch offen: Dauerlauf am Denon, Freigabe nach 5 min; Eingangswechsel am Receiver während der Wiedergabe.
 
 ### Behobene Fehler
 

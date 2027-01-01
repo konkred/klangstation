@@ -74,13 +74,14 @@ function render() {
   const active = n.kind && (n.state === "play" || n.state === "pause") && (n.title || n.artist);
   $("#playing").hidden = !active;
   $("#idle").hidden = !!active;
+  renderSources(active ? n.kind : null);
   sleepTick();
   renderBattery();
   renderLink();
   renderRec();
   renderVolume();
   renderPlayback(n);
-  if (!active) { renderIdle(); return; }
+  if (!active) { drawDial(new Date()); renderIdle(); return; }
   $("#playing").classList.toggle("paused", n.state === "pause");
   $("#badge").textContent = (S.timers && S.timers.ringing ? "Wecker · " : "") + (KIND[n.kind] || "") + (n.extra ? " · " + n.extra : "") + (n.state === "pause" ? " · Pause" : "");
   scrollText($("#title"), n.title || "");
@@ -109,7 +110,65 @@ function tick() {
   $("#progress").hidden = !n.duration && n.kind !== "radio";
   $("#elapsed").textContent = fmt(e);
   $("#total").textContent = n.duration ? fmt(n.duration) : n.kind === "radio" ? "Live" : "";
+  drawScale(n.duration ? Math.min(1, e / n.duration) : 0.5);
   $("#fill").style.width = n.duration ? Math.min(100, (e / n.duration) * 100) + "%" : n.kind === "radio" ? "100%" : "0";
+}
+
+/* Bordsystem: Quellenleiste oben, Skala mit roter Nadel unter dem Fortschritt, Zeigeruhr im Ruhezustand */
+const isBord = () => document.documentElement.dataset.theme === "bord";
+const SOURCES = [["file", "Bibliothek"], ["radio", "Radio"], ["cd", "CD"], ["spotify", "Spotify"], ["airplay", "AirPlay"],
+  ["bluetooth", "Bluetooth"], ["upnp", "UPnP"]];
+function renderSources(kind) {
+  const el = $("#sources");
+  el.hidden = !kind || !isBord();
+  if (el.hidden || el.dataset.kind === kind) return;
+  el.dataset.kind = kind;
+  el.innerHTML = SOURCES.map(([k, name]) => `<span${k === kind ? ' class="on"' : ""}>${name}</span>`).join("");
+}
+
+let scaleKey = null;
+function drawScale(frac) {
+  const c = $("#scale");
+  if (!isBord() || !c.clientWidth) return;
+  const w = c.clientWidth, h = c.clientHeight, nw = Math.max(6, h * 0.3);
+  const x = Math.round(nw / 2 + frac * (w - nw));
+  const key = w + "/" + h + "/" + x;
+  if (key === scaleKey) return;  // nur zeichnen, wenn die Nadel weiterrueckt (schwache Rechner)
+  scaleKey = key;
+  c.width = w; c.height = h;
+  const g = c.getContext("2d"), u = w / 130, lw = Math.max(1, w / 320);
+  g.fillStyle = "#f3e9b4";
+  // Striche: an der Nadel weit, zu den Raendern hin eng
+  for (let dir = -1; dir <= 1; dir += 2) {
+    for (let i = 1, p = x; ; i++) {
+      p += dir * u * Math.max(1, 3.2 - i * 0.25);
+      if (p < 0 || p > w) break;
+      const t = i % 5 ? 0.24 : 0.12;
+      g.fillRect(p - lw / 2, h * t, lw, h * (1 - 2 * t));
+    }
+  }
+  g.fillStyle = "#d9431c"; g.fillRect(x - nw / 2, 0, nw, h);
+  g.strokeStyle = "#f6a98f"; g.lineWidth = 1; g.strokeRect(x - nw / 2 + 0.5, 0.5, nw - 1, h - 1);
+}
+
+function drawDial(d) {
+  const el = $("#idle-dial");
+  if (!isBord() || $("#idle").hidden) return;
+  if (!el.firstChild) {
+    let marks = "";
+    for (let i = 0; i < 60; i++) marks += i % 5 ? `<circle r="1.8" cy="-126" transform="rotate(${i * 6})"/>`
+      : `<path d="M-5-108H5L3-94H-3z" transform="rotate(${i * 6})"/>`;
+    for (const [n, x, y] of [[12, 0, -62], [3, 74, 12], [6, 0, 86], [9, -74, 12]]) marks += `<text x="${x}" y="${y}">${n}</text>`;
+    const hand = (id, l, w) => `<path id="${id}" d="M${-w - 2} 16 ${-w} ${10 - l} 0 ${-l} ${w} ${10 - l} ${w + 2} 16z"/>`;
+    el.innerHTML = `<defs><linearGradient id="dial-ring" x2="1" y2="1"><stop stop-color="#c4c1b2"/><stop offset=".5" stop-color="#7d7a6c"/><stop offset="1" stop-color="#b5b2a3"/></linearGradient>
+      <linearGradient id="dial-face" x2="1" y2="1"><stop stop-color="#a19e92"/><stop offset=".48" stop-color="#bdbaae"/><stop offset=".52" stop-color="#949184"/><stop offset="1" stop-color="#aeab9e"/></linearGradient></defs>
+      <circle r="156" fill="url(#dial-ring)"/><circle r="140" fill="#6d6a5e"/><circle r="138" fill="url(#dial-face)"/>
+      <g fill="#16120a" font-size="32" text-anchor="middle">${marks}</g>
+      <g fill="#c93c18" stroke="#e6e2d2" stroke-width="2.5">${hand("dial-h", 84, 5)}${hand("dial-m", 122, 4)}</g>
+      <circle r="20" fill="url(#dial-ring)" stroke="#6d6a5e"/>`;
+  }
+  $("#dial-h").setAttribute("transform", `rotate(${d.getHours() * 30 + d.getMinutes() / 2})`);
+  $("#dial-m").setAttribute("transform", `rotate(${d.getMinutes() * 6})`);
 }
 
 /* Winamp: zu lange Texte laufen wie im Original durch (Text *** Text ..., nahtlos). Nur neu aufbauen, wenn sich
@@ -258,6 +317,7 @@ function renderIdle() {
   const track = $("#recent-track");
   track.innerHTML = one.repeat(reps * 2);
   track.style.setProperty("--dur", hist.length * reps * 10 + "s");
+  track.style.setProperty("--steps", hist.length * reps);
   // erst merken, wenn das Band steht - sonst bliebe es nach einem Fehler fuer immer leer
   recentKey = itemPx > 0 ? key : null;
 }
@@ -345,6 +405,7 @@ function clock() {
   $("#idle-time").textContent = time;
   $("#idle-date").textContent = d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
   sleepTick();
+  drawDial(d);
   // Ragt die Uhr (z. B. nach dem Einblenden von Band, Wetter oder Wecker) ueber den Rand oder ins Coverband,
   // woanders hin damit. Ziel statt aktueller Position pruefen - waehrend des Gleitens laege sie sonst kurz "falsch"
   const box = $("#idle-box"), recent = $("#recent");
@@ -454,6 +515,8 @@ const WAVES = {
 const bg = $("#bg");
 let level = 0;
 function draw(t) {
+  // Bordsystem hat keinen bewegten Grund: nicht 60-mal je Sekunde neu zeichnen (alte Grafikchips)
+  if (isBord()) { bg.width = bg.width; setTimeout(() => requestAnimationFrame(draw), 1000); return; }
   requestAnimationFrame(draw);
   const w = bg.clientWidth, h = bg.clientHeight;
   if (bg.width !== w || bg.height !== h) { bg.width = w; bg.height = h; }

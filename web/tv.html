@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="css/tv-hifi.css">
 <link rel="stylesheet" href="css/tv-aqua.css">
 <link rel="stylesheet" href="css/tv-luna.css">
+<link rel="stylesheet" href="css/tv-bord.css">
 <link rel="stylesheet" href="css/tv-schmal.css">
 </head>
 <body>
@@ -22,6 +23,8 @@
   <div class="brand"><span class="orb"></span><b>Klangstation</b><span id="device"></span></div>
   <div class="top-right"><span class="rec" id="rec" hidden><i></i>REC</span><span class="sleep" id="sleep" hidden></span><span class="link" id="link" hidden></span><span class="battery" id="battery" hidden></span><span class="date" id="date"></span><span class="clock" id="clock"></span></div>
 </header>
+
+<div class="sources" id="sources" hidden></div>
 
 <main class="playing" id="playing" hidden>
   <div class="cover">
@@ -36,6 +39,7 @@
     <div class="lyrics" id="lyrics" hidden><div class="lyrics-inner" id="lyrics-inner"></div></div>
     <div class="progress" id="progress">
       <div class="bar"><div class="fill" id="fill"></div></div>
+      <canvas class="scale" id="scale"></canvas>
       <div class="times"><span id="elapsed">0:00</span><span id="total"></span></div>
     </div>
     <div class="format" id="format"></div>
@@ -45,6 +49,7 @@
 
 <main class="idle" id="idle">
   <div class="idle-box" id="idle-box">
+    <svg class="idle-dial" id="idle-dial" viewBox="-160 -160 320 320" aria-hidden="true"></svg>
     <div class="idle-time" id="idle-time"></div>
     <div class="idle-date" id="idle-date"></div>
     <div class="idle-weather" id="idle-weather" hidden></div>

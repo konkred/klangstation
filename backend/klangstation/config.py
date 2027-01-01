@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.34"
+VERSION = "0.2.35"
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -35,7 +35,7 @@ def _web_build() -> str:
 WEB_BUILD = _web_build()
 
 # Erscheinungsbilder von "Laeuft gerade" (je eine Datei web/css/tv-<name>.css, "classic" ist tv.css allein)
-TV_THEMES = ("classic", "aero", "nacht", "winamp", "aqua", "hifi", "luna")
+TV_THEMES = ("classic", "aero", "nacht", "winamp", "aqua", "hifi", "luna", "bord")
 
 HOST = os.environ.get("KS_HOST", "0.0.0.0")
 PORT = int(os.environ.get("KS_PORT", "8080"))

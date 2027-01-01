@@ -418,9 +418,9 @@ input[type=range]::-moz-range-thumb { width: 13px; height: 13px; border: 0; bord
 .cec-status { margin: 8px 0 0; padding: 6px 8px; border-radius: 4px; background: #eef3fb; color: var(--list-ink); }
 .cec-status:empty { display: none; }
 .cec-status.warn { background: #fff6dd; color: #6b4a00; }
-.share-list { display: grid; gap: 4px; margin-bottom: 10px; }
+.share-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin-bottom: 10px; }
 .share {
-  display: grid; grid-template-columns: 18px 1fr auto auto; gap: 8px; align-items: center;
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 8px; align-items: center;
   padding: 6px 8px; background: #fff; border: 1px solid #d3deee; border-radius: 4px;
 }
 .share svg { width: 16px; height: 16px; color: var(--accent); }

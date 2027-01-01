@@ -1,0 +1,134 @@
+/* „Läuft gerade“ im Theme Bordsystem: Navi-Bildschirm im Auto um 2010. Schwarzer Grund, Leisten in Gold, Auswahl in
+   blassem Gelb, rote Skalennadel. Quellenleiste, Skala und Zeigeruhr zeichnet tv.js.
+   Greift nur bei <html data-theme="bord">. */
+@font-face { font-family: "KS Bord"; src: url(../fonts/pt-sans.ttf); }
+@font-face { font-family: "KS Bord"; font-style: italic; src: url(../fonts/pt-sans-italic.ttf); }
+html[data-theme="bord"] {
+  --glow: #ece38f;
+  --glow-strong: #ece38f;
+  --ink: #f3e9b4;
+  --ink-dim: #c9bf92;
+  --font: "KS Bord", "PT Sans", "DejaVu Sans", sans-serif;
+  --gold: linear-gradient(#9c8653, #8b7645);
+  --dunkel: #16120a;
+  --rot: #d9431c;
+}
+html[data-theme="bord"] body { background: #0b0a08; font-synthesis: none; }
+
+/* Statuszeile und Quellenleiste */
+html[data-theme="bord"] .top { height: 7vh; padding: 0 3vw; font-size: 2.8vh; background: #0b0a08; }
+html[data-theme="bord"] .orb { display: none; }
+html[data-theme="bord"] .brand b { font-weight: normal; letter-spacing: 0; }
+html[data-theme="bord"] .sources {
+  position: fixed; top: 7vh; left: 0; right: 0; height: 7vh; z-index: 2; display: flex; padding: 0 1.5vw;
+  background: var(--gold); color: var(--dunkel); border: solid #d8c898; border-width: 1px 0; font-size: min(2.8vh, 2.3vw);
+}
+html[data-theme="bord"] .sources span { flex: 1; display: grid; place-items: center; border-bottom: .5vh solid transparent; }
+html[data-theme="bord"] .sources .on { background: #f5efdc; border-bottom-color: var(--rot); }
+
+/* Wiedergabe: gekippte CD-Huelle links, Titel und Skala rechts, unten die Funktionsleiste */
+html[data-theme="bord"] .playing { padding: 17vh 5vw 11vh; gap: 6vw; }
+html[data-theme="bord"] .playing::after {
+  content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 7vh;
+  background: var(--gold); border-top: 1px solid #d8c898;
+}
+/* Schallwellen hinter Cover und Titel: feststehend, damit sie keine Rechenzeit kosten */
+html[data-theme="bord"] .playing::before {
+  content: ""; position: fixed; z-index: -1; top: 14vh; bottom: 7vh; left: 0; right: 0;
+  background: linear-gradient(100deg, rgba(11,10,8,.75), rgba(11,10,8,0) 55%, rgba(11,10,8,.5)),
+    radial-gradient(circle at 16vw 46%, transparent 0,
+    rgba(196,160,84,0) 26vh, rgba(196,160,84,0.16) 34vh, rgba(196,160,84,0) 34.5vh,
+    rgba(190,164,84,0) 40vh, rgba(190,164,84,0.2) 52vh, rgba(190,164,84,0) 52.5vh,
+    rgba(172,166,80,0) 60vh, rgba(172,166,80,0.22) 75vh, rgba(172,166,80,0) 75.5vh,
+    rgba(150,160,76,0) 85vh, rgba(150,160,76,0.2) 103vh, rgba(150,160,76,0) 103.5vh,
+    rgba(130,148,74,0) 115vh, rgba(130,148,74,0.15) 136vh, rgba(130,148,74,0) 136.5vh);
+  will-change: transform;  /* eigene Ebene, wird nicht bei jeder Aenderung neu gezeichnet */
+}
+html[data-theme="bord"] .cover {
+  width: 50vh; height: 50vh; transform: perspective(130vh) rotateY(22deg); padding-left: 3.5vh;
+  background: linear-gradient(90deg, #6d6a60, #26241f 3%, #55524a 5%, #1a1815 7%); outline: 1px solid #77725f;
+  -webkit-box-reflect: below .6vh linear-gradient(transparent 80%, rgba(0,0,0,.28));
+}
+html[data-theme="bord"] .cover img, html[data-theme="bord"] .cover-fallback { border: 0; border-radius: 0; box-shadow: none; }
+html[data-theme="bord"] .cover-fallback { color: #8d8460; background: #1d1b15; }
+html[data-theme="bord"] .cover-fallback.initials { color: var(--ink); font-weight: normal; letter-spacing: 0; }
+html[data-theme="bord"] .info { display: flex; flex-direction: column; text-shadow: none; }
+html[data-theme="bord"] .badge {
+  align-self: flex-start; padding: 0; margin-bottom: 1vh; border-radius: 0; background: none; color: var(--ink-dim);
+  font-size: 2.4vh; font-weight: normal; letter-spacing: 0; text-transform: none;
+}
+html[data-theme="bord"] h1 { font-size: 6vh; line-height: 1.16; font-weight: normal; font-style: italic; color: var(--ink); padding-bottom: .4vh; flex: none; }
+html[data-theme="bord"] .progress { order: 1; max-width: none; width: 100%; margin: 2vh 0 2.5vh; display: flex; flex-direction: column; }
+html[data-theme="bord"] .times { order: -1; margin: 0 0 1vh; font-size: 2.6vh; color: var(--ink); }
+html[data-theme="bord"] .bar { height: 2vh; border: max(1px, .2vh) solid var(--ink); border-radius: 0; background: none; box-shadow: none; }
+html[data-theme="bord"] .fill { background: #f5efdc; box-shadow: none; transition: none; }  /* gleitend kostet auf alten Grafikchips einen ganzen Kern */
+html[data-theme="bord"] .scale { display: block; width: 100%; height: 5.5vh; margin-top: 1.6vh; }
+html[data-theme="bord"] .artist, html[data-theme="bord"] .album { order: 2; margin: 0; padding: .6vh 1.6vh; line-height: 1.3; flex: none; }
+html[data-theme="bord"] .artist { font-size: 3.8vh; background: #ece38f; color: var(--dunkel); }
+html[data-theme="bord"] .album { font-size: 3.2vh; color: var(--ink); font-style: italic; }
+html[data-theme="bord"] .artist:empty, html[data-theme="bord"] .album:empty { display: none; }
+html[data-theme="bord"] .format {
+  position: fixed; z-index: 1; bottom: 0; right: 3vw; height: 7vh; margin: 0; line-height: 7vh; font-size: 2.6vh; color: var(--dunkel);
+}
+html[data-theme="bord"] .next-up { right: auto; left: 3vw; width: 60vw; max-width: none; }
+html[data-theme="bord"] .next-up .next-label { opacity: 1; }
+html[data-theme="bord"] .next-up #next-title { font-style: italic; }
+
+/* Liedtext: die aktuelle Zeile ist die Auswahl in der Liste */
+html[data-theme="bord"] .with-lyrics .cover { width: 42vh; height: 42vh; }
+html[data-theme="bord"] .with-lyrics h1 { font-size: 4.6vh; }
+html[data-theme="bord"] .with-lyrics .artist { font-size: 3vh; background: none; color: var(--ink); padding: 0; margin: 0; order: 0; }
+html[data-theme="bord"] .with-lyrics .album { font-size: 2.6vh; padding: 0; order: 0; }
+html[data-theme="bord"] .with-lyrics .progress { margin: 1.5vh 0; }
+html[data-theme="bord"] .with-lyrics .scale { height: 4.5vh; margin-top: 1.2vh; }
+html[data-theme="bord"] .lyrics { order: 3; height: 34vh; margin: 0; }
+html[data-theme="bord"] .lyrics .line { padding: .6vh 1.6vh; color: #a0966f; transition: none; }
+html[data-theme="bord"] .lyrics .line.now { background: #ece38f; color: var(--dunkel); transform: none; text-shadow: none; }
+html[data-theme="bord"] .lyrics .line.note.now span.on { color: var(--dunkel); animation: none; }
+html[data-theme="bord"] .lyrics .plain { color: var(--ink); }
+html[data-theme="bord"] .lyrics .source { color: #a0966f; padding-left: 1.6vh; }
+
+/* Ruhezustand: Zeigeruhr statt Ziffern */
+html[data-theme="bord"] .idle-dial { display: block; width: 32vh; height: 32vh; margin: 0 auto 2vh; }
+html[data-theme="bord"] .idle-time { display: none; }
+html[data-theme="bord"] .idle-date { color: var(--ink-dim); }
+html[data-theme="bord"] .idle-weather { color: var(--ink-dim); margin-top: 1.4vh; }
+html[data-theme="bord"] .idle-hint { color: #a0966f; }
+html[data-theme="bord"] .recent-head { letter-spacing: 0; text-transform: none; font-size: 2.2vh; }
+/* Band rueckt alle 10 s um ein Cover weiter, statt dauernd zu gleiten */
+html[data-theme="bord"] .recent-track { animation-timing-function: steps(var(--steps, 1)); }
+html[data-theme="bord"] .recent-item img, html[data-theme="bord"] .recent-fb { border: 1px solid #77725f; border-radius: 0; box-shadow: none; }
+html[data-theme="bord"] .recent-fb { color: #8d8460; background: #1d1b15; }
+
+/* Einblendung als gelbes Dialogfenster mit doppeltem Rand */
+html[data-theme="bord"] .osd {
+  bottom: 10vh; border-radius: 0; background: #ece38f; color: var(--dunkel); border: 1px solid #f5efdc;
+  outline: 1px solid var(--dunkel); outline-offset: -.9vh; padding: 2.6vh 3.6vh; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
+html[data-theme="bord"] .osd:not(.text-only) { flex-wrap: wrap; row-gap: 1.2vh; }
+html[data-theme="bord"] .osd:not(.text-only)::before { content: "Entertainment-Lautstärke"; flex: 0 0 100%; font-size: min(3vh, 5vw); line-height: 1.2; }
+html[data-theme="bord"] .osd-icon { color: var(--dunkel); }
+html[data-theme="bord"] .osd .bar { border-color: var(--dunkel); }
+html[data-theme="bord"] .osd .fill { background: var(--rot); }
+
+@media (orientation: portrait) {
+  html[data-theme="bord"] .playing { align-content: center; }
+  html[data-theme="bord"] .cover { width: 50vw; height: 50vw; transform: perspective(200vw) rotateY(18deg); -webkit-box-reflect: unset; }
+  html[data-theme="bord"] .with-lyrics .cover { width: min(34vw, 15vh); height: min(34vw, 15vh); padding-left: 1vh; }
+  html[data-theme="bord"] .idle-weather { font-size: min(3.4vh, 4.6vw); }
+  html[data-theme="bord"] .idle-weather small { font-size: min(2.4vh, 3.4vw); }
+  html[data-theme="bord"] .idle-alarm { font-size: min(2.6vh, 3.8vw); }
+  html[data-theme="bord"] .info { text-align: left; }
+  html[data-theme="bord"] h1 { font-size: 4vh; }
+  html[data-theme="bord"] .next-up { width: 94vw; }
+  html[data-theme="bord"] .format:not(.next-up) { display: none; }
+  html[data-theme="bord"] .lyrics { height: 24vh; }
+  html[data-theme="bord"] .playing { padding-top: 16vh; gap: 2.5vh; }
+}
+/* Schmal: nur die laufende Quelle zeigen */
+@media (max-width: 760px) {
+  html[data-theme="bord"] .sources span:not(.on) { display: none; }
+  html[data-theme="bord"] .sources { font-size: 2.6vh; }
+  html[data-theme="bord"] .next-up { font-size: max(1.9vh, 13px); }
+}

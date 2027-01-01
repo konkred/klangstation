@@ -357,7 +357,8 @@ Die **Oberfläche** stellt man unter *Optionen › Ausgabe › Auf diesem Gerät
 Browser, jedes Handy und jeder PC kann ein anderes Erscheinungsbild haben. „Automatisch“ nimmt Nacht, solange
 das Handy oder der PC dunkel eingestellt ist, sonst Klassisch. **„Läuft gerade“** stellt *Optionen › Fernseher ›
 Erscheinungsbild* für alle Bildschirme ein, die `/tv` zeigen; **Bordsystem** hat dort zusätzlich eine
-Quellenleiste, eine Skala mit roter Nadel und im Ruhezustand eine Zeigeruhr.
+Quellenleiste, eine Skala mit roter Nadel und im Ruhezustand eine Zeigeruhr. Auf alten Rechnern mit schwacher Grafik
+bewegt sich „Läuft gerade“ von selbst sparsamer (etwa acht Bilder je Sekunde).
 
 ### Handy
 

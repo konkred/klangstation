@@ -213,3 +213,11 @@ html:not([data-theme="winamp"]) .cover-fallback.initials { color: rgba(255,255,2
   .brand span:last-child, .battery span { display: none; }
 }
 @media (max-width: 440px) { .date { display: none; } }
+
+/* ---------------------------------------------------------- Schwache Grafik (tv.js, setWeak): nichts bewegt sich dauernd */
+html[data-sparsam] .fill, html[data-sparsam] .lyrics-inner, html[data-sparsam] .lyrics .line,
+html[data-sparsam] .lyrics .line.note span, html[data-sparsam] .idle-box { transition: none; }
+html[data-sparsam] .lyrics .line.note.now span.on { animation: none; }
+html[data-sparsam] .recent-track { animation-timing-function: steps(var(--steps, 1)); }
+html[data-sparsam] .marquee { animation-timing-function: steps(60) !important; }
+html[data-sparsam] * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }

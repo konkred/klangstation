@@ -275,6 +275,10 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * **Dauernde Bewegung auf `/tv` kostet auf alter Grafik viel** (Beetle, G45): Wiedergabe 143 % eines Kerns (GPU-Prozess allein 99 %), ohne
   gleitenden Fortschrittsbalken (`transition: width .5s`) und ohne `requestAnimationFrame`-Schleife 25–30 %. „Bordsystem“ zeichnet darum nur
   bei Änderungen, das Coverband springt alle 10 s um ein Cover (`steps()`).
+  Die anderen Themes sparen seit 0.2.36 von selbst (`setWeak` in `tv.js`, `data-sparsam`): kein WebGL oder Software-Grafik, sonst ruckelnde
+  Bildabstände; dann 8 Bilder/s, keine Übergänge, kein `backdrop-filter`. Beetle bei Wiedergabe vorher/nachher: Klassisch 169/26 %, Aero 133/29,
+  Nacht 188/21, Winamp 213/21, Aqua 170/26, Hi-Fi 191/28, Luna 208/39, Bordsystem 11 %. Trägheit (Pegel, Zeiger) nach Zeit statt je Bild rechnen.
+* **`top` zeigt am Beetle ~25 % „wa“** (und hohen IO-Druck), obwohl die Platte ruht: vermutlich MPD mit io_uring, kein Fehler.
 * **Chromium auf englischem System** bietet im Kiosk an, die deutsche Seite zu übersetzen →
   `--disable-features=Translate --lang=de` in `ks-tv-kiosk`, `tv.html` mit `translate="no"`.
 * **Kiosk lädt neue Oberflächen-Dateien nicht von selbst** → `web_build` im Zustand (Kennung aus Pfad, Größe und
@@ -392,7 +396,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Spuren. Seit 01.01., 22 Uhr: `wifi.powersave=2` (`/etc/NetworkManager/conf.d/90-klangstation-wlan.conf`) und dauerhaftes Journal, höchstens
   100 MB (`/etc/systemd/journald.conf.d/90-klangstation.conf`). Beim nächsten Ausfall `journalctl -b -1`; bewährt es sich, in den Installer.
 * **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
-* **Andere `/tv`-Themes auf alter Grafik:** „Klassisch“ kostet am Beetle rund 1,5 Kerne (siehe Lehren, Kiosk); sparsamer machen nur nach Absprache.
+* **Sparmodus auf `/tv`** (0.2.36): am Pi am Fernseher und am Thin Client prüfen, dass er dort nicht anspringt (`data-sparsam` an `<html>`).
 * **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer). Obergrenze bei
   Bluetooth am Küchen-Pi (braucht das Handy).
 * **Netzwerk-Lautsprecher, mit dem Nutzer:** Denon: Eingangswechsel am Receiver während der Wiedergabe, Dauerlauf. MRX-5: fehlen nach

@@ -512,17 +512,48 @@ const WAVES = {
   aqua: ["rgba(255,255,255,.16)", "rgba(180,200,230,.14)", "rgba(150,170,200,.12)"],
   luna: ["rgba(255,255,255,.28)", "rgba(160,210,255,.24)", "rgba(150,220,110,.2)"],
 };
+/* Schwache Grafik (alter Chip ohne WebGL oder die Bilder kommen nicht nach): weniger Bilder je Sekunde, kein
+   gleitender Balken (tv.css, data-sparsam). Gilt, bis die Seite neu geladen wird. */
+const SPAR_MS = 125;
+const isWeak = () => "sparsam" in document.documentElement.dataset;
+function setWeak() { document.documentElement.dataset.sparsam = ""; }
+(() => {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    const info = gl && gl.getExtension("WEBGL_debug_renderer_info");
+    const name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "";
+    if (!gl || /llvmpipe|softpipe|swiftshader|software/i.test(name)) setWeak();
+    if (gl) { const lose = gl.getExtension("WEBGL_lose_context"); if (lose) lose.loseContext(); }
+  } catch (e) { setWeak(); }
+})();
+// Abstaende der Bilder: ruckelt es zweimal hintereinander rund 5 s lang, wird gespart. Am Mittelwert gemessen,
+// damit ein Fernseher mit 30 Hz nicht als schwach gilt. Die ersten 15 s (Start des Browsers) zaehlen nicht.
+const pace = { gaps: [], bad: 0 };
+function checkPace(gap, t) {
+  if (t < 15000 || gap > 1000) { pace.gaps.length = 0; return; }
+  if (pace.gaps.push(gap) < 250 && pace.gaps.reduce((a, b) => a + b, 0) < 5000) return;
+  const g = pace.gaps.sort((a, b) => a - b), mid = g[g.length >> 1];
+  pace.bad = mid > 45 || g.filter((x) => x > mid * 1.6).length > g.length * 0.2 ? pace.bad + 1 : 0;
+  pace.gaps = [];
+  if (pace.bad >= 2) setWeak();
+}
+
 const bg = $("#bg");
 let level = 0;
+let lastDraw = 0;
+let frames = 1;  // vergangene Zeit in Bildern zu 1/60 s: Traegheit von Zeigern und Spitzen bleibt gleich schnell
 function draw(t) {
   // Bordsystem hat keinen bewegten Grund: nicht 60-mal je Sekunde neu zeichnen (alte Grafikchips)
   if (isBord()) { bg.width = bg.width; setTimeout(() => requestAnimationFrame(draw), 1000); return; }
-  requestAnimationFrame(draw);
+  if (isWeak()) setTimeout(() => requestAnimationFrame(draw), SPAR_MS);
+  else { requestAnimationFrame(draw); checkPace(t - lastDraw, t); }
+  frames = Math.min(30, Math.max(0, (t - lastDraw) * 0.06));
+  lastDraw = t;
   const w = bg.clientWidth, h = bg.clientHeight;
   if (bg.width !== w || bg.height !== h) { bg.width = w; bg.height = h; }
   const g = bg.getContext("2d");
   const playing = S && S.now && S.now.state === "play";
-  level += ((playing ? 1 : 0.25) - level) * 0.02;
+  level += ((playing ? 1 : 0.25) - level) * (1 - Math.pow(0.98, frames));
   const s = t / 1000;
   g.clearRect(0, 0, w, h);
   const theme = document.documentElement.dataset.theme;
@@ -561,7 +592,7 @@ function drawSpectrum(g, w, h, s) {
       g.fillStyle = f > 0.85 ? "#e83a0f" : f > 0.6 ? "#d8c010" : "#18b818";
       g.fillRect(i * bw + bw * 0.12, h - (k + 1) * seg, bw * 0.76, seg * 0.7);
     }
-    spec.peaks[i] = Math.max((spec.peaks[i] || 0) - 0.15, segs);
+    spec.peaks[i] = Math.max((spec.peaks[i] || 0) - 0.15 * frames, segs);
     g.fillStyle = "#b8b8c4";
     g.fillRect(i * bw + bw * 0.12, h - (Math.round(spec.peaks[i]) + 1) * seg, bw * 0.76, seg * 0.35);
   }
@@ -572,7 +603,8 @@ const vuVals = [0, 0];
 function drawMeters(g, w, h, s) {
   const mh = Math.min(h * 0.19, w * 0.42 / 1.7), mw = mh * 1.7, gap = w * 0.04;
   const x0 = (w - 2 * mw - gap) / 2, y0 = h - mh - h * 0.035;
-  vuLevels(vuVals, s, level > 0.5 ? level : 0);
+  const n = Math.max(1, Math.round(frames));
+  for (let i = n - 1; i >= 0; i--) vuLevels(vuVals, s - i / 60, level > 0.5 ? level : 0);
   vuMeter(g, x0, y0, mw, mh, vuVals[0], "L");
   vuMeter(g, x0 + mw + gap, y0, mw, mh, vuVals[1], "R");
 }

@@ -514,8 +514,9 @@ def bluealsa_aplay_args(*, device: str, flat: bool = False) -> List[str]:
 
 
 def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Path, cache: Path,
-                   port: int, volume: Optional[int] = None) -> List[str]:
-    """volume: Lautstaerke des Netzwerk-Lautsprechers. Der Regler im Handy stellt dann das Geraet selbst (core);
+                   port: int, volume: Optional[int] = None, remember: bool = True) -> List[str]:
+    """remember: Anmeldung speichern, das Geraet bleibt dann auch ausserhalb des Heimnetzes im Konto.
+    volume: Lautstaerke des Netzwerk-Lautsprechers. Der Regler im Handy stellt dann das Geraet selbst (core);
     librespot regelt nur noch ueber 0,1 dB, also praktisch gar nicht ("fixed" wuerde den Regler im Handy sperren)."""
     return [
         "--name", name,
@@ -531,6 +532,7 @@ def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Pa
         "--enable-volume-normalisation",
         "--cache", str(cache),
         "--disable-audio-cache",
+        *([] if remember else ["--disable-credential-cache"]),
         "--zeroconf-port", str(port),
         "--onevent", str(hook),
     ]

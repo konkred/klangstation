@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.37"
+VERSION = "0.2.38"
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -80,6 +80,7 @@ DEFAULTS: Dict[str, Any] = {
     "airplay_enabled": True,
     "spotify_enabled": True,
     "spotify_bitrate": 320,
+    "spotify_remote": True,      # Anmeldung behalten: auch ausserhalb des Heimnetzes in Spotify auswaehlbar
     "upnp_enabled": True,
     "upnp_uuid": "",             # wird beim ersten Start erzeugt, damit Apps den Renderer wiedererkennen
     "bluetooth_enabled": True,
@@ -146,6 +147,7 @@ _VALIDATORS = {
     "airplay_enabled": lambda v: isinstance(v, bool),
     "spotify_enabled": lambda v: isinstance(v, bool),
     "spotify_bitrate": lambda v: v in (96, 160, 320),
+    "spotify_remote": lambda v: isinstance(v, bool),
     "upnp_enabled": lambda v: isinstance(v, bool),
     "upnp_uuid": lambda v: isinstance(v, str) and len(v) <= 64,
     "bluetooth_enabled": lambda v: isinstance(v, bool),

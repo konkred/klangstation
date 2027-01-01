@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 from . import audio, extras, netspeaker, sysinfo
 from .auth import COOKIE, MAX_AGE, check_password, hash_password
 from .config import VERSION, WEB_DIR
-from .core import Core
+from .core import SPOTIFY_LOGIN, Core
 from .mpd import MPDError
 
 log = logging.getLogger("klangstation.api")
@@ -459,7 +459,7 @@ async def settings_endpoint(request):
     if request.method == "POST":
         await core.update_settings(await body(request))
     return ok({"settings": core.settings.public(), "outputs": audio.list_outputs() + core.speaker_outputs(),
-               "net_ready": netspeaker.card_present(),
+               "net_ready": netspeaker.card_present(), "spotify_login": SPOTIFY_LOGIN.exists(),
                "active_output": core.output, "surround": core.surround, "services": core.services(), "cec": core.cec.public(),
                "eq": {"available": audio.eq_available(), "active": audio.eq_active(), "bands": audio.EQ_BANDS},
                "shares": core.shares_public(), "version": VERSION,
@@ -480,6 +480,11 @@ async def speakers_action(request):
     if action == "remove":
         return ok({"speakers": core.remove_speaker(str(data.get("id", "")))})
     raise HTTPException(404, "Unbekannte Aktion")
+
+
+async def spotify_logout(request):
+    await core.spotify_logout()
+    return ok({"spotify_login": False})
 
 
 async def backup_get(request):
@@ -825,6 +830,7 @@ routes = [
     Route("/api/speakers/search", speakers_search, methods=["POST"]),
     Route("/api/speakers/{action}", speakers_action, methods=["POST"]),
     Route("/api/settings", settings_endpoint, methods=["GET", "POST"]),
+    Route("/api/spotify/logout", spotify_logout, methods=["POST"]),
     Route("/api/backup", backup_get),
     Route("/api/backup/restore", backup_restore, methods=["POST"]),
     Route("/api/update/check", update_check, methods=["POST"]),

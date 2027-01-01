@@ -328,7 +328,9 @@ legend { color: var(--accent); padding: 0 4px; font-weight: bold; }
 .out small { display: block; color: var(--list-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .out .cur { color: var(--accent); font-weight: bold; }
 .bt-box { margin: 6px 0 4px 22px; display: grid; gap: 6px; }
-.bt-box:empty { display: none; }
+.bt-box:empty, .sp-login:empty { display: none; }
+.sp-login { margin: 0 0 8px 22px; }
+.sp-login .hint { margin: 2px 0 6px; }
 .bt-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bt-pairing { color: var(--accent); font-weight: bold; }
 .bt-done { margin: 0; color: #1f8f3f; font-weight: bold; }

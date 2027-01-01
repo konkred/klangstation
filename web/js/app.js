@@ -1314,6 +1314,8 @@ function fillSettings(res) {
     Metadaten: <a href="https://musicbrainz.org" target="_blank" rel="noopener">MusicBrainz</a> &amp; <a href="https://coverartarchive.org" target="_blank" rel="noopener">Cover Art Archive</a> ·
     Radio: <a href="https://www.radio-browser.info" target="_blank" rel="noopener">radio-browser.info</a>`;
   loadCountries().then(() => { $("#set-country").value = s.radio_country || ""; });
+  spotifyLogin = !!res.spotify_login;
+  renderSpotify();
   btKey = "";
   renderBluetooth();
   renderShares();
@@ -1439,6 +1441,28 @@ $("#auth-logout").onclick = async () => {
 
 /* Bluetooth: Kopplungsfenster und gekoppelte Geräte (live aus dem Zustand) */
 let btKey = "";
+/* Spotify: gespeicherte Anmeldung (Gerät steht dann auch unterwegs in der Liste) */
+let spotifyLogin = false;
+function renderSpotify() {
+  const on = settings && settings.spotify_enabled;
+  const text = !on ? "" : !settings.spotify_remote
+    ? "Nur im Heimnetz auswählbar. Etwa eine halbe Minute nach dem Trennen meldet sich Klangstation vom Spotify-Konto ab."
+    : spotifyLogin
+      ? "Ein Spotify-Konto ist angemeldet: das, welches dieses Gerät zuletzt ausgewählt hat. Dort steht es auch unterwegs in der Liste."
+      : "Noch kein Spotify-Konto angemeldet. Wähle das Gerät einmal im Heimnetz in der Spotify-App aus.";
+  $("#sp-login").innerHTML = text && `<p class="hint">${text}</p>`
+    + (settings.spotify_remote && spotifyLogin ? '<button type="button" class="btn">Konto abmelden</button>' : "");
+}
+$("#sp-login").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button");
+  if (!b || !confirm("Spotify-Konto abmelden? Läuft gerade Spotify, endet die Wiedergabe. Unterwegs ist das Gerät erst wieder erreichbar, wenn du es im Heimnetz auswählst.")) return;
+  b.disabled = true;
+  try {
+    spotifyLogin = (await post("/api/spotify/logout")).spotify_login;
+  } catch (e) { /* Meldung kommt von post */ }
+  renderSpotify();
+});
+
 function renderBluetooth() {
   const bt = (S && S.bluetooth) || {};
   const box = $("#bt-box");

@@ -284,6 +284,8 @@
               <label class="field">Spotify-Qualität
                 <select name="spotify_bitrate"><option value="96">Niedrig (96 kbit/s)</option><option value="160">Normal (160 kbit/s)</option><option value="320">Hoch (320 kbit/s)</option></select>
               </label>
+              <label class="check"><input type="checkbox" name="spotify_remote"> Spotify auch außerhalb des Heimnetzes erreichbar (Anmeldung merken)</label>
+              <div class="sp-login" id="sp-login"></div>
               <label class="check"><input type="checkbox" name="upnp_enabled"> UPnP/DLNA-Empfänger (z. B. für BubbleUPnP, Hi-Fi Cast, Windows „Wiedergeben auf“)</label>
               <label class="check"><input type="checkbox" name="bluetooth_enabled"> Bluetooth-Empfänger</label>
               <div class="bt-box" id="bt-box"></div>
@@ -447,7 +449,7 @@
                 <summary>Vom Handy streamen: AirPlay, Spotify, UPnP, Bluetooth</summary>
                 <ul>
                   <li><b>AirPlay</b> (iPhone, iPad, Mac): im Kontrollzentrum oder in der App auf das AirPlay-Symbol tippen und <span class="help-name">Klangstation</span> wählen.</li>
-                  <li><b>Spotify</b> (Premium): in der Spotify-App unten auf das Gerätesymbol tippen und <span class="help-name">Klangstation</span> wählen. Keine Anmeldung hier nötig.</li>
+                  <li><b>Spotify</b> (Premium): in der Spotify-App unten auf das Gerätesymbol tippen und <span class="help-name">Klangstation</span> wählen. Keine Anmeldung hier nötig. Danach steht das Gerät auch unterwegs in der Liste, solange unter <b>Optionen › Dienste</b> die Anmeldung gemerkt wird.</li>
                   <li><b>UPnP/DLNA</b>: in Apps wie BubbleUPnP, mconnect oder Hi-Fi Cast bzw. unter Windows mit „Wiedergeben auf“ das Gerät als Ziel wählen.</li>
                   <li><b>Bluetooth</b>: unter <b>Optionen › Dienste</b> „Neues Gerät koppeln“ drücken, dann innerhalb von zwei Minuten am Handy in den Bluetooth-Einstellungen <span class="help-name">Klangstation</span> wählen. Danach verbindet sich das Handy einfach wieder.</li>
                   <li>Wer zuletzt Play drückt, übernimmt – die vorherige Quelle hält an. Ein bloß verbundenes, pausiertes Handy unterbricht nichts.</li>

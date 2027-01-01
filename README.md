@@ -27,7 +27,7 @@ eigene Musik auf Lautsprechern und Receivern, die das selbst nicht oder nur schl
 | Webradio | [Radio Browser API](https://api.radio-browser.info) (frei, ohne Key), Suche nach Land und Genre, Favoriten; verbindet nach Netzausfall von selbst neu; Senderlogo und „Davor lief“ auf „Läuft gerade“ |
 | Radio aufnehmen | sofort oder nach Zeitplan (einmalig oder an Wochentagen), bis zu drei Sender gleichzeitig; speichert den Stream unverändert (MP3, AAC, Ogg) in die Bibliothek, unabhängig von der Wiedergabe |
 | Apple AirPlay | `shairport-sync`, mit Titel, Interpret und Cover |
-| Spotify Connect | `librespot` (Premium-Konto nötig, Anmeldung über die Spotify-App) |
+| Spotify Connect | `librespot` (Premium-Konto nötig, Anmeldung über die Spotify-App), auch [von unterwegs](#spotify-von-unterwegs) steuerbar |
 | UPnP/DLNA | `gmediarender` als Renderer (z. B. BubbleUPnP, Hi-Fi Cast, Windows „Wiedergeben auf“) |
 | Bluetooth | `bluez-alsa` (A2DP), Titeldaten und Fernsteuerung per AVRCP, Koppeln nur im 2-Minuten-Fenster |
 | Audio-CD (USB-Laufwerk) | Erkennung per ioctl, Titelliste über MusicBrainz, Wiedergabe per MPD, optional Autoplay |
@@ -390,6 +390,18 @@ bewegt sich „Läuft gerade“ von selbst sparsamer (etwa acht Bilder je Sekund
   Anfangsbuchstaben), darunter „Davor lief“ mit dem vorigen Titel des Senders. Läuft eine Aufnahme, steht oben rechts REC.
 * Nach einem Update lädt der Bildschirm die neue Oberfläche von selbst.
 
+### Spotify von unterwegs
+
+Wähle die Klangstation einmal im Heimnetz in der Spotify-App aus. Sie merkt sich die Anmeldung und steht danach auch in anderen
+Netzen in der Geräteliste deines Kontos. Eine Portfreigabe oder ein VPN ist nicht nötig, die Steuerung läuft über Spotify.
+
+* Es zählt das Konto, das das Gerät zuletzt ausgewählt hat. Nach einem Gast wählst du es im Heimnetz einfach wieder selbst aus.
+* *Optionen › Dienste › Konto abmelden* löscht die Anmeldung. Läuft gerade Spotify, endet die Wiedergabe.
+* Ohne den Haken *Spotify auch außerhalb des Heimnetzes erreichbar* wird keine Anmeldung gespeichert. Nach dem Trennen meldet sich
+  die Klangstation dann nach etwa einer halben Minute vom Konto ab. Solange Spotify verbunden ist, bleibt sie von überall steuerbar.
+
+AirPlay, Bluetooth, UPnP und die Weboberfläche gehen nur im Heimnetz. Für die Oberfläche von unterwegs eignet sich ein VPN zum Router.
+
 ### Radio aufnehmen
 
 Der Knopf ● neben einem Sender (Beliebt, Genres, Suche) oder der Reiter *Radio › Aufnahmen* startet eine Aufnahme
@@ -656,6 +668,7 @@ UPnP/DLNA-Renderer und einen Bluetooth-Empfänger mit, damit erreicht man prakti
 | GET/POST | `/api/tv` · `/api/tv/show` | „Läuft gerade“-Bildschirm |
 | POST | `/api/sleep` `{minutes}` | Schlummer-Timer (`0` = aus, `"track"` = Titelende) |
 | GET/POST | `/api/alarms` · `/api/alarms/{save,toggle,remove,test}` | Wecker |
+| POST | `/api/spotify/logout` | gespeicherte Spotify-Anmeldung löschen |
 | POST | `/api/speakers/search` | Lautsprecher im Netzwerk suchen (UPnP, eISCP) |
 | POST | `/api/speakers/add` `{address}` · `/name` `{id, name}` · `/remove` `{id}` | Lautsprecher per IP-Adresse aufnehmen, umbenennen, entfernen |
 | GET/POST | `/api/settings` | Einstellungen, Ausgabegeräte, Dienststatus |

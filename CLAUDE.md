@@ -188,6 +188,10 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
 * **Gerätename bei AirPlay 2:** das iPhone schickt kein `snam`, nur `clip` (oft link-lokales IPv6, Router-DNS kennt
   es nicht) → Name per `avahi-resolve -a` (mDNS). `pend` darf Name/Adresse nicht löschen (kommen nur beim
   Verbinden). Spotify (librespot 0.8): `session_client_changed` kommt, `CLIENT_NAME` ist beim iPhone aber leer.
+* **Spotify von unterwegs:** librespot speichert die Anmeldung (`librespot/credentials.json`) und meldet sich damit nach jedem Start selbst beim
+  Konto an → das Gerät steht auch in fremden Netzen in der Liste (laut Nutzer über mobile Daten am Beetle). `spotify_remote` aus (0.2.38):
+  `--disable-credential-cache`, Datei löschen. librespot bleibt nach `session_disconnected` aber angemeldet → 30 s danach neu starten
+  (`_spotify_leave`). Datei immer erst nach dem Beenden löschen.
 * **librespot beendet sich ganz**, wenn sein ALSA-Gerät beim Abspielen belegt ist (z. B. noch von AirPlay); die
   App findet das Gerät erst nach 30–60 s wieder. Die Hook-Ereignisse kommen zu spät (am Pi ~0,4 s je Aufruf,
   „loading“ erst nach ~4 s) → Backend `subprocess` mit `system/ks-spotify-sink`: wartet bis 10 s auf das Gerät,
@@ -397,6 +401,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   Spuren. Seit 01.01., 22 Uhr: `wifi.powersave=2` (`/etc/NetworkManager/conf.d/90-klangstation-wlan.conf`) und dauerhaftes Journal, höchstens
   100 MB (`/etc/systemd/journald.conf.d/90-klangstation.conf`). Beim nächsten Ausfall `journalctl -b -1`; bewährt es sich, in den Installer.
 * **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
+* **Spotify-Abmeldung** (0.2.38): mit nachgestelltem librespot und im Browser geprüft, `--disable-credential-cache` stumm am Küchen-Pi. Mit dem Nutzer:
+  „Konto abmelden“ und „nur Heimnetz“ am Gerät, Gegenprobe mit dem Handy über mobile Daten.
 * **Sparmodus auf `/tv`** (0.2.36): am Pi am Fernseher und am Thin Client prüfen, dass er dort nicht anspringt (`data-sparsam` an `<html>`).
 * **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer). Obergrenze bei
   Bluetooth am Küchen-Pi (braucht das Handy).

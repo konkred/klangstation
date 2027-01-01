@@ -40,6 +40,7 @@ from .weather import Weather
 log = logging.getLogger("klangstation.core")
 
 SPOTIFY_VOLUME = RUN_DIR / "spotify-volume"
+SPOTIFY_LOGIN = DATA_DIR / "librespot" / "credentials.json"   # legt librespot an, sobald ein Handy es auswaehlt
 SPOTIFY_EVENTS_START = {"loading", "playing"}
 # Dateisysteme, auf die ks-netmount gerippte CDs schreiben kann (fuseblk = NTFS ueber ntfs-3g)
 WRITABLE_FS = {"vfat", "exfat", "ext2", "ext3", "ext4", "ntfs3", "fuseblk", "btrfs", "xfs", "f2fs"}
@@ -118,6 +119,7 @@ class Core:
         self._spotify_level: Optional[int] = None   # Regler, den das Handy gerade zeigt
         self._airplay_level: Optional[int] = None   # dito AirPlay, None = noch nichts gemeldet
         self._spotify_sync = 0
+        self._spotify_session = 0   # zaehlt An- und Abmeldungen, siehe _spotify_leave
         self._spotify_told: Dict[int, float] = {}   # an librespot gemeldete Werte (Zeitpunkt), kommen als Ereignis zurueck
         self._spotify_telling = False
         self._knobs: Dict[str, PhoneKnob] = {}      # Regler von Bluetooth und UPnP, siehe _knob_loop
@@ -251,6 +253,8 @@ class Core:
                 await self._start_spotify(dev)
             else:
                 await self.daemons["spotify"].stop()
+                if not s.get("spotify_remote"):
+                    SPOTIFY_LOGIN.unlink(missing_ok=True)
             self.spotify = {}
         if "upnp" in which:
             self.upnp.reset()
@@ -275,7 +279,7 @@ class Core:
                 await self.cec.setup(name, dev)
                 if self.cec.available:
                     await self.daemons["cec"].start(self.cec.monitor_args())
-        if self.source in ("airplay", "spotify", "upnp", "bluetooth"):
+        if self.source in ("airplay", "spotify", "upnp", "bluetooth") and self.source in which:
             self.source = "idle"
 
     async def _start_spotify(self, dev: str) -> None:
@@ -287,9 +291,36 @@ class Core:
         self._spotify_level = level
         args = audio.librespot_args(name=s.get("device_name"), device=dev, bitrate=s.get("spotify_bitrate"),
                                     hook=HOOK_PATH, sink=SPOTIFY_SINK, cache=DATA_DIR / "librespot",
-                                    port=SPOTIFY_ZEROCONF_PORT, volume=level)
+                                    port=SPOTIFY_ZEROCONF_PORT, volume=level,
+                                    remember=s.get("spotify_remote"))
+        if not s.get("spotify_remote"):
+            await self.daemons["spotify"].stop()
+            SPOTIFY_LOGIN.unlink(missing_ok=True)
         SPOTIFY_VOLUME.unlink(missing_ok=True)
         await self.daemons["spotify"].start(args, dict(self._hook_env(), KS_VOLUME_SOCKET=str(SPOTIFY_VOLUME)))
+
+    async def spotify_logout(self) -> None:
+        """Vergisst das Spotify-Konto: ohne gespeicherte Anmeldung ist das Geraet nur noch im Heimnetz auswaehlbar,
+        bis es dort wieder jemand auswaehlt."""
+        async with self._output_lock:
+            await self.daemons["spotify"].stop()    # erst beenden, sonst schreibt librespot die Datei womoeglich neu
+            SPOTIFY_LOGIN.unlink(missing_ok=True)
+            self.spotify = {}
+            if self.source == "spotify":
+                self.source = "idle"
+            if self.settings.get("spotify_enabled"):
+                await self.daemons["spotify"].restart()
+        log.info("Spotify: Konto abgemeldet")
+        self.push()
+
+    SPOTIFY_LEAVE = 30  # s nach dem Trennen, falls gleich wieder jemand verbindet
+
+    async def _spotify_leave(self, session: int) -> None:
+        """Nur im Heimnetz: librespot bleibt nach der Wiedergabe beim Konto angemeldet und waere weiter von ueberall
+        auswaehlbar, bis es neu startet."""
+        await asyncio.sleep(self.SPOTIFY_LEAVE)
+        if session == self._spotify_session and not self.settings.get("spotify_remote"):
+            await self.spotify_logout()
 
     async def _tell_spotify(self) -> None:
         """Drehrad oder Player verstellt: Regler im Handy nachziehen. Das kann nur ein angepasstes librespot
@@ -566,6 +597,7 @@ class Core:
                 self._spawn(self._airplay_ended(self._airplay_gen))
         elif src == "spotify":
             if event.startswith("session_"):
+                self._spotify_session += 1
                 log.info("Spotify: %s %s", event, {k: v for k, v in env.items() if k.startswith("CLIENT_")})
             sp = self.spotify
             if event in SPOTIFY_EVENTS_START:
@@ -583,6 +615,8 @@ class Core:
                 self.spotify = sp = {}
                 if self.source == "spotify":
                     self.source = "idle"
+                if not self.settings.get("spotify_remote"):
+                    self._spawn(self._spotify_leave(self._spotify_session))
             elif event == "session_client_changed":
                 # Name des steuernden Geraets (z. B. "iPhone von Anna"), nicht die Konto-ID
                 sp["client"] = env.get("CLIENT_NAME") or " ".join(
@@ -2165,7 +2199,7 @@ class Core:
                 await asyncio.to_thread(audio.set_eq, self.settings.get("eq_bands"))
             if changed & {"device_name", "airplay_enabled"}:
                 await self.apply_audio(("airplay",))
-            if changed & {"device_name", "spotify_enabled", "spotify_bitrate"}:
+            if changed & {"device_name", "spotify_enabled", "spotify_bitrate", "spotify_remote"}:
                 await self.apply_audio(("spotify",))
             if changed & {"device_name", "upnp_enabled"}:
                 await self.apply_audio(("upnp",))

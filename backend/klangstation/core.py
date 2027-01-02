@@ -112,7 +112,8 @@ class Core:
         self.output: Dict[str, str] = {}
         self.surround = 2
         # Netzwerk-Lautsprecher (UPnP) als Ausgabe: seine Lautstaerke gilt dann fuer alle Quellen
-        self.speaker = netspeaker.NetSpeaker(self._speaker_view, self._on_speaker_volume, self.push, STREAM_PORT)
+        self.speaker = netspeaker.NetSpeaker(self._speaker_view, self._on_speaker_volume, self.push, STREAM_PORT,
+                                              self._speaker_missed)
         self.speakers_found: List[Dict[str, Any]] = []
         self._view = netspeaker.View("stop", ("", ""), None)
         self._mpd_level: Optional[int] = None       # MPD-Regler vor dem Wechsel auf den Lautsprecher
@@ -453,6 +454,17 @@ class Core:
     async def _speaker_view(self) -> netspeaker.View:
         await self.state()
         return self._view
+
+    async def _speaker_missed(self, seconds: float) -> None:
+        """Der Lautsprecher musste erst aufwachen: eigene Musik so weit zurueckspulen, dass nichts fehlt.
+        Spotify, AirPlay, Bluetooth und Radio lassen sich nicht zurueckspulen, dort geht es an der aktuellen Stelle los."""
+        if self.source != "mpd" or self._view.key[0] not in ("file", "cd"):
+            return
+        try:
+            elapsed = float((await self.mpd.dict("status")).get("elapsed", 0))
+            await self.mpd.run("seekcur", f"{max(0.0, elapsed - seconds):.1f}")
+        except (ConnectionError, MPDError, ValueError) as exc:
+            log.debug("Zurueckspulen nach dem Aufwachen: %s", exc)
 
     def _on_speaker_volume(self) -> None:
         """Lautstaerke des Lautsprechers geaendert (Drehrad, Player, Wecker, Handy)."""

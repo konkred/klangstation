@@ -119,7 +119,7 @@ function waitReason() {
   const n = S.now || {}, play = n.state === "play", name = (n.extra || "").split(" · ")[0];
   if (loads) return ["", document.body.dataset.view === "radio" ? "Sender werden geladen …" : "Bibliothek wird geladen …"];
   if (!S.mpd_online && !n.title && S.mpd_online !== undefined) return ["", "Player wird gestartet …"];
-  if (play && S.speaker && !S.speaker.streaming && !S.speaker.error) return [S.speaker.name, "wird verbunden …"];
+  if (play && S.speaker && !S.speaker.streaming && !S.speaker.error && !S.speaker.taken) return [S.speaker.name, "wird verbunden …"];
   if (n.kind === "radio" && (n.extra || "").includes("neuer Versuch")) return [name, "Verbindung unterbrochen, neuer Versuch …"];
   if (n.kind === "radio" && play && !n.format && !(n.elapsed > 0) && performance.now() - receivedAt < 8000) return [name, "wird geladen …"];
   return null;
@@ -228,7 +228,8 @@ function render() {
   const playing = n.state === "play";
 
   $("#tb-device").textContent = S.device_name;
-  $("#tb-output").textContent = "Ausgabe: " + (S.output || "–") + (S.speaker && S.speaker.error ? " (nicht erreichbar)" : "");
+  $("#tb-output").textContent = "Ausgabe: " + (S.output || "–") + (S.speaker && S.speaker.error ? " (nicht erreichbar)"
+    : S.speaker && S.speaker.taken ? " (dort läuft etwas anderes)" : "");
   const sv = S.services || {};
   const lamp = (name, label, key) => {
     const s = sv[key] || {};

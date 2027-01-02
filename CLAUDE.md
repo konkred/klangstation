@@ -55,13 +55,13 @@ Auf den Geräten: App in `/opt/klangstation`, Daten in `/var/lib/klangstation`, 
 
 ## Testgeräte
 
-Entwickelt und getestet wird nur am **Thin Client** (alle Tests für PCs) und am **Pi**; der Dell-Laptop nur ausnahmsweise, wenn
-laptop-spezifische Neuerungen kommen (Deckel, Akku, eingebautes Display, Laptop-WLAN). Andere Geräte gibt es nicht mehr
-(Entscheidung des Nutzers, 25.11.2026).
+Der **Thin Client ist seit 02.01.2027 kein Testgerät mehr** (Entscheidung des Nutzers). Getestet wird am **Pi** und am **Beetle**
+(einziger PC); der Dell-Laptop nur ausnahmsweise, wenn laptop-spezifische Neuerungen kommen (Deckel, Akku, eingebautes Display,
+Laptop-WLAN). Ältere Hinweise auf den Thin Client unten beschreiben frühere Tests.
 
 | Gerät | Zugang | Hinweise |
 |---|---|---|
-| **Test-PC**: Thin Client 10ZiG 6000q-1 (Hostname `KlangStation`), Celeron J4125 (4 Kerne, ohne AVX), 8 GB, SSD 512 GB, **Debian 13 ohne Desktop** | `ssh root@10.0.0.190` bzw. `KlangStation.fritz.box` (SSH-Key, zu Hause, Kabel unter ifupdown; IPv6 `fd20:fb6d:4793:0:2e0:c5ff:fe2b:4050` mit `-o HostKeyAlias=10.0.0.190`) | root erlaubt, Neustart ja, Herunterfahren nur mit dem Nutzer; kein `sudo` installiert (in Skripten `runuser -u klangstation`); eingebaute Lautsprecher (ALC888-VD), Intel-HDMI/DP (Monitor an DP-1 = HDMI 0); kein WLAN, kein Bluetooth-Adapter; Testskripte `t_*.py`, `t_sec.sh` in `/root` |
+| **Entfallen (02.01.2027)**: Thin Client 10ZiG 6000q-1 (Hostname `KlangStation`), Celeron J4125 (4 Kerne, ohne AVX), 8 GB, SSD 512 GB, **Debian 13 ohne Desktop** | `ssh root@10.0.0.190` bzw. `KlangStation.fritz.box` (SSH-Key, zu Hause, Kabel unter ifupdown; IPv6 `fd20:fb6d:4793:0:2e0:c5ff:fe2b:4050` mit `-o HostKeyAlias=10.0.0.190`) | root erlaubt, Neustart ja, Herunterfahren nur mit dem Nutzer; kein `sudo` installiert (in Skripten `runuser -u klangstation`); eingebaute Lautsprecher (ALC888-VD), Intel-HDMI/DP (Monitor an DP-1 = HDMI 0); kein WLAN, kein Bluetooth-Adapter; Testskripte `t_*.py`, `t_sec.sh` in `/root` |
 | Raspberry Pi 4 (4 GB) unterwegs (Hostname `KlangStation-PiLite`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@192.168.8.170` (SSH-Key, mobiler Reise-Router) | sudo ohne Passwort; Fernseher an HDMI 0; Synology dort nicht erreichbar |
 | Wincor Nixdorf Beetle (Hostname `Soundbird`, nach den Fujitsu-Soundbird-Boxen daran), Debian 13, `--tv-headless` | `ssh root@10.0.0.100` bzw. `Soundbird.fritz.box` (zu Hause) | seit 01.01.2027, vom Nutzer nach README installiert; Core 2 Quad Q9400 (ohne AVX), 8 GB, Intel-4-Grafik (G45), Monitor 1280x1024 an HDMI-A-2, Ton über USB-Karte ICUSBAUDIO7D (CM106), kein Bluetooth-Adapter; `last.sh` in `/root` misst die CPU des Kiosks |
 | Dell Latitude 5501 (Hostname `Dell-Latitude-KlangTest`, i5-9400H, 32 GB), Debian 13.7 ohne Desktop, x86_64 – **nur für laptop-spezifische Neuerungen** | `ssh debiandell@10.0.0.174` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; WLAN (Intel CNVi) über ifupdown/wpa_supplicant, nicht NetworkManager; HDA-Treiber (ALC3204 + Intel-HDMI), kein SOF |
@@ -241,6 +241,12 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Nach dem Neuverbinden meldet er in `TrackURI` noch kurz die vorige Adresse: Klangstation hielt das für eine fremde App und schwieg →
   erst als Übernahme werten, wenn unsere Adresse schon gemeldet war (sonst nach 15 s). Stumm geprüft mit WAV-Stille aus `Lokal`: kalt 15 s
   bis zum Ton, Titelsprung 1,6 s, danach 1,1 s Verzögerung, Pause/Weiter sofort.
+* **Rückstand nach dem Kaltstart** blieb bis zum nächsten Titelsprung bei 15 s (Spotify weit voraus, 02.01.2027) → beim Aufwachen nur Stille schicken,
+  nach dem ersten `PLAYING` einmal neu verbinden (`_warmup`, `_renewed`, 0.2.40): Ton 18 s nach dem Start, danach 1 s Verzögerung (laut Nutzer und
+  Protokoll). Bibliothek und CD werden zurückgespult (`_speaker_missed`, nur nachgestellt geprüft), bei den anderen Quellen fehlt der Anfang.
+* **Eingang am Denon gewechselt (TV):** UPnP meldet nur `STOPPED` mit unserer Adresse. Klangstation hielt das für eine Störung, verband nach 30 s neu
+  und riss den Eingang zurück (02.01.2027) → Telnet `SI…` mitlesen (`SINET` = Netzwerk); anderer Eingang oder `ZMOFF` gilt als „dort läuft etwas
+  anderes“ (`taken`, 0.2.40). Zurück erst nach 8 s Pause der Quelle oder mit einer anderen Quelle; Spotify meldet beim Titelwechsel bis ~4 s Stopp.
 * **`Play` direkt nach `SetAVTransportURI`** lehnt er mit 701 ab, bis er umgeschaltet hat → wiederholen.
 * **Bei Pause keine Daten nachschicken**, sonst spielt er nach einigen Sekunden von selbst weiter.
 * **Hängt sich auf:** UPnP antwortet 501 mit `Location: (null)`, Wiedergabe in Zeitlupe, Cast-Start 45 s → nur Strom weg hilft.
@@ -405,18 +411,18 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
 * **Spotify-Abmeldung** (0.2.38): mit nachgestelltem librespot und im Browser geprüft, `--disable-credential-cache` stumm am Küchen-Pi. Mit dem Nutzer:
   „Konto abmelden“ und „nur Heimnetz“ am Gerät, Gegenprobe mit dem Handy über mobile Daten.
-* **Sparmodus auf `/tv`** (0.2.36): am Pi am Fernseher und am Thin Client prüfen, dass er dort nicht anspringt (`data-sparsam` an `<html>`).
-* **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer). Obergrenze bei
-  Bluetooth am Küchen-Pi (braucht das Handy).
-* **Netzwerk-Lautsprecher, mit dem Nutzer:** Denon: Eingangswechsel am Receiver während der Wiedergabe, Dauerlauf. MRX-5: fehlen nach
-  Pause/Weiter bis ~1,5 s Musik?
+* **Sparmodus auf `/tv`** (0.2.36): am Pi am Fernseher prüfen, dass er dort nicht anspringt (`data-sparsam` an `<html>`).
+* **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer).
+* **Bluetooth-Regler im iPhone folgt manchmal nicht** (Küchen-Pi, 02.01.2027): In einer Verbindung forderte das iPhone von Anfang an keine
+  Lautstärkemeldungen an (AVRCP `RegisterNotification` 0x0d fehlte), BlueZ lehnt `Volume` dann mit „No such file or directory (-2)“ ab, merkt sich
+  den Wert aber trotzdem → `read_volume` liefert einen falschen Stand, `_knob` schluckt den Fehler (nur Debug). Nach Trennen und neu Verbinden
+  ging alles. Obergrenze 30 % hielt in beiden Fällen (Box nie dauerhaft darüber, am Drehrad kurz 37 %). Auslöser offen, nicht behoben.
+* **Denon:** Dauerlauf; am Gerät ausschalten während der Wiedergabe (0.2.40 nur nachgestellt); Bibliothek aus dem Standby (beginnt sie von vorn?).
 * **Pi am Fernseher** (Pi OS Lite, `--tv-headless`): Wecker mit CEC (Fernseher an?), Ruhebildschirm, Equalizer an vc4hdmi
   (`default:CARD=…` als slave).
 * **Pi, sonstiges:** Synology/SMB samt Ausfall und „Neu“ bei großer Bibliothek (Dauer von `sort -Last-Modified`; Zugangsdaten trägt der
   Nutzer ein); eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit Kabel testen); Update-Knopf und Sicherung.
   Unter Pi OS Lite schon bestanden (Küchen-Pi): Spotify, AirPlay, Bluetooth, UPnP, Webradio, Neustart.
-* **Thin Client:** 0.2.32–0.2.34 dort noch nicht installiert (Update, danach die üblichen stummen Tests; muss eingeschaltet sein).
-  Bluetooth geht dort nicht (kein Adapter).
 * **MusicBrainz drosselt** (503) auch bei wenigen, richtigen Anfragen; bei AirPlay fehlt dann das Cover. Ursache offen, vom Nutzer
   zurückgestellt (31.12.2026).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
@@ -430,7 +436,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   `/home/pi/ks-dauerlauf.csv` (RSS Python/MPD, FDs, CLOSE-WAIT, Dienst-Neustarts, Warnungen, Zustand, Temperatur,
   `vcgencmd get_throttled`).
 * Hardware: Das USB-CD-Laufwerk (Samsung SE-218GN) löst am Pi „over-current“ aus → Y-Kabel oder aktiver Hub.
-  CD-/USB-Tests darum am Thin Client.
+  CD-/USB-Tests liefen darum am Thin Client (entfallen); künftig am Beetle, dort noch nicht probiert.
 
 ### Ideen (nicht beschlossen, nicht von selbst anfangen)
 
@@ -627,12 +633,15 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * Stumm (Lautstärke 0) am 01.01.2027, 0.2.34: nach der Freigabe spielt der MRX-5 ~4 s nach dem Start wieder. Internetausfall 90 s (Sperrrouten für
   alles außerhalb des Heimnetzes, Webradio SWR3): Hinweis im Log nach 28 s, 6 s nach Rückkehr spielt es wieder, Verbindung zur Box bleibt.
   Obergrenze 20: Regler, Drehrad und UPnP-App sofort auf 20 zurück, App zeigt es an; Nachtmodus (10) ebenso.
-* Bei Pause sinkt die Verzögerung von 2,6 auf 1 s; ob dabei Musik fehlt, ist nicht gehört (siehe Noch offen).
+* Bei Pause sinkt die Verzögerung von 2,6 auf 1 s; zu hören ist davon nichts: nach Pause/Weiter
+  fehlt laut Nutzer keine Musik (Bluetooth mit iPhone, 02.01.2027).
 
 **Küchen-Pi mit Denon AVR-X1800H, 31.12.2026** (0.2.34)
 
 * Per IP hinzugefügt (2 s), eigener Name, Entfernen (lokal im Browser, sechs Themes bei 390 px ohne Überlauf).
 * Spotify mit iPhone (laut Nutzer): läuft; Klangstation schaltet den Denon aus dem Standby ein, Lautstärke am Handy stellt ihn (Protokoll).
+* Mit Spotify vom iPhone (02.01.2027, 0.2.40, laut Nutzer und Mitschnitt): aus dem Standby 1 s Verzögerung; am Receiver auf TV gestellt → bleibt dort
+  (67 s beobachtet), nach 14 s Pause und Weiter nach ~2 s wieder am Denon.
 * Stumm: siehe Lehren (Kaltstart, Titelsprung, Pause). Neustart von Klangstation lässt seine Lautstärke unverändert.
 * AirPlay und Bluetooth mit iPhone sowie Webradio über den Denon, auch direkter Wechsel von Radio auf Bluetooth (laut Nutzer): laufen.
 

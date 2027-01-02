@@ -76,7 +76,7 @@ Bibliothek, CD ──┘
 | Getestet mit | Lautstärke über | Hinweis |
 |---|---|---|
 | Pioneer MRX-5 | eISCP (Onkyo/Pioneer) | wird von der Suche gefunden |
-| Denon AVR-X1800H (HEOS) | Telnet (Denon/Marantz) | per IP-Adresse hinzufügen; schaltet sich beim Abspielen ein, dann etwa 15 Sekunden bis zum Ton |
+| Denon AVR-X1800H (HEOS) | Telnet (Denon/Marantz) | per IP-Adresse hinzufügen; schaltet sich beim Abspielen ein, dann etwa 20 Sekunden bis zum Ton |
 
 Andere Geräte sollten gehen, wenn sie WAV über UPnP/DLNA abspielen; die Lautstärke läuft dann über UPnP. Einrichten unter
 *Optionen › Ausgabe*, Einzelheiten unter [Ausgabe](#ausgabe). In Spotify und AirPlay danach immer die Klangstation wählen,
@@ -324,7 +324,7 @@ welche Geräte getestet sind, steht unter [Gateway für Netzwerk-Lautsprecher](#
   Titelsprung gehen direkt an den Lautsprecher und wirken fast sofort. Stockt der Ton im WLAN, hilft *Zusätzlicher Vorrat*.
 * **Lautstärke:** Es gilt die des Lautsprechers. Der Regler im Player und der im Handy (Spotify, AirPlay, Bluetooth, UPnP) stellt sie direkt, am Gerät
   Verstelltes erscheint im Player. Bei Geräten von Onkyo/Pioneer läuft das über eISCP, bei Receivern von Denon/Marantz über Telnet, sonst über UPnP. Ein Receiver aus dem Standby braucht
-  etwa 15 Sekunden bis zum ersten Ton; 100 % sind dort sehr laut, am besten eine *Obergrenze* setzen. Grenze:
+  etwa 20 Sekunden bis zum ersten Ton (bei Spotify, AirPlay, Bluetooth und Radio fehlt so lange der Anfang, eigene Musik und CDs beginnen von vorn); 100 % sind dort sehr laut, am besten eine *Obergrenze* setzen. Wählst du am Receiver (Denon/Marantz) einen anderen Eingang oder schaltest ihn aus, funkt Klangstation nicht dazwischen: Zurück holst du ihn mit mindestens acht Sekunden Pause und Weiter. Grenze:
   Dreht jemand am Gerät, zieht der Regler im Handy bei Bluetooth und UPnP mit (falls Handy bzw. App das können), bei
   AirPlay nicht und bei Spotify nur mit einem angepassten librespot (`tools/librespot/build.sh`). Beim Verbinden gilt die Lautstärke des Lautsprechers, eine *Startlautstärke* macht ihn höchstens leiser. Obergrenze und Nachtmodus gelten hier für alle Quellen.
 * **Freigabe:** Nach fünf Minuten ohne Wiedergabe gibt Klangstation den Lautsprecher frei. Danach dauert der erste Ton einige

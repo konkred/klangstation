@@ -502,7 +502,7 @@ function waitReason() {
   }
   pairSeen = false; pairDone = 0;
   if (!S.mpd_online && !n.title && S.mpd_online !== undefined) return ["", "Player wird gestartet …"];
-  if (play && S.speaker && !S.speaker.streaming && !S.speaker.error) return [S.speaker.name, "wird verbunden …"];
+  if (play && S.speaker && !S.speaker.streaming && !S.speaker.error && !S.speaker.taken) return [S.speaker.name, "wird verbunden …"];
   if (n.kind === "radio" && (n.extra || "").includes("neuer Versuch")) return [name, "Verbindung unterbrochen, neuer Versuch …"];
   if (n.kind === "radio" && play && !n.format && !(n.elapsed > 0) && performance.now() - receivedAt < 8000) return [name, "wird geladen …"];
   return null;

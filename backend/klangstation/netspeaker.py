@@ -39,6 +39,7 @@ CHUNK = BPS // 20                       # 50 ms
 SILENCE = bytes(CHUNK)
 MAX_QUEUE = 10 * 20                     # laenger als 10 s Rueckstand wird nie aufgehoben
 BASE_LATENCY = 1.0                      # s Vorrat, den Lautsprecher mindestens brauchen
+TAKEN_PAUSE = 8.0                       # s Pause der Quelle, bis ein anderweitig genutzter Lautsprecher wieder geholt wird
 IDLE_RELEASE = 300                      # s ohne Wiedergabe, bis der Lautsprecher freigegeben wird
 
 EISCP_PORT = 60128
@@ -262,8 +263,10 @@ class PhoneKnob:
 
 class NetSpeaker:
     def __init__(self, view: Callable[[], Awaitable[View]], on_volume: Callable[[], None],
-                 on_change: Callable[[], None], port: int):
+                 on_change: Callable[[], None], port: int,
+                 on_missed: Optional[Callable[[float], Awaitable[None]]] = None):
         self._view = view
+        self._on_missed = on_missed     # so viele Sekunden der Quelle waren nicht zu hoeren (Aufwachen)
         self._on_volume = on_volume     # Lautstaerke geaendert, egal von wem
         self._on_change = on_change     # Verbindungszustand geaendert
         self._port = port
@@ -283,6 +286,8 @@ class NetSpeaker:
         self._upnp_muted = False        # von uns per UPnP stummgeschaltet (Titelsprung)
         self._want: Optional[Tuple[int, int]] = None   # (Prozent, Stufe) der letzten eigenen Vorgabe
         self._power: Optional[bool] = None
+        self._input = ""                # gewaehlter Eingang (Denon), "NET" = Netzwerk
+        self._taken = False             # am Geraet anderer Eingang, ausgeschaltet oder andere App
         self._tasks: List[asyncio.Task] = []
         self._server: Optional[asyncio.AbstractServer] = None
         self._eiscp: Optional[asyncio.StreamWriter] = None
@@ -297,6 +302,8 @@ class NetSpeaker:
         self._sound = False             # seit der letzten Freigabe kam Ton an
         self._gen = 0
         self._restart = False
+        self._warmup = False            # Geraet wacht gerade auf: nur Stille schicken
+        self._renewed = False           # Rueckstand vom Aufwachen in dieser Wiedergabe schon abgebaut
 
     # -------------------------------------------------------- von aussen
     @property
@@ -325,7 +332,7 @@ class NetSpeaker:
         if not self.conf:
             return None
         return {"name": self.conf["name"], "streaming": self.streaming, "error": self.error,
-                "latency": round(self.latency, 1)}
+                "latency": round(self.latency, 1), "taken": self._taken}
 
     def rename(self, name: str) -> None:
         if self.conf:
@@ -342,6 +349,7 @@ class NetSpeaker:
         self.dev, self.error, self.step, self._want, self._power = None, "", None, None, None
         self.vmax, self._scale, self._early, self._no_eiscp = 100, False, None, False
         self.muted, self._denon_max = False, DENON_MAX
+        self._input, self._taken = "", False
         try:
             self._server = await asyncio.start_server(self._serve, "0.0.0.0", self._port)
         except OSError:
@@ -514,6 +522,8 @@ class NetSpeaker:
             self._wake.set()
         if self._hold or not (self._collect or self._sound):
             return
+        if self._warmup:
+            data, silent = SILENCE, True
         copies = 1
         if silent and self._playing and self._offsets:
             # Vorrat nur in Stille nachstellen, das hoert man nicht: zu viel (langsamer Start) = weglassen,
@@ -589,30 +599,41 @@ class NetSpeaker:
     async def _control(self) -> None:
         """Wartet auf Wiedergabe und verbindet dann den Lautsprecher."""
         failures = 0
-        waiting = False     # erst wieder verbinden, wenn die Wiedergabe neu startet
+        kind, paused = "", None     # dort laeuft etwas anderes: Quelle dabei, Beginn ihrer Pause
         while True:
             view = await self._view()
+            if self._taken:
+                # Erst wieder verbinden, wenn die Wiedergabe neu startet. Spotify und AirPlay melden auch beim
+                # Titelwechsel kurz Stopp oder Pause: das holt den Lautsprecher nicht zurueck.
+                now = time.monotonic()
+                if view.state != "play":
+                    paused = paused or now
+                if (paused and now - paused >= TAKEN_PAUSE) or view.key[0] not in (kind, ""):
+                    self._taken, paused = False, None
+                    self._sound = False
+                    self._queue.clear()
+                    self._on_change()
+                else:
+                    paused = paused if view.state != "play" else None
+                    await self._nap(1 if paused else 5)
+                    continue
             if view.state != "play":
-                waiting, failures = False, 0
-                self._sound = False
+                failures = 0
+                self._sound = self._renewed = False
                 self._queue.clear()
-                await self._nap(5)
-                continue
-            if waiting:
                 await self._nap(5)
                 continue
             self._collect = True
             try:
-                taken = await self._session(view)
-                failures = 0
-                waiting = taken     # jemand hat dort etwas anderes gestartet: nicht dazwischenfunken
+                self._taken = await self._session(view)     # wahr = nicht dazwischenfunken
+                kind, paused, failures = (await self._view()).key[0], None, 0
                 self._set_error("")
             except (ConnectionError, ValueError, OSError) as exc:
                 failures += 1
                 self._set_error(str(exc) if isinstance(exc, ConnectionError) else f"Lautsprecher lehnt ab ({exc})")
                 await self._nap(min(30, 3 * failures))
             finally:
-                self._collect = self._hold = self._playing = self._sound = False
+                self._collect = self._hold = self._playing = self._sound = self._warmup = False
                 self._token = ""
                 self._gen += 1
                 self._filled.set()
@@ -635,12 +656,16 @@ class NetSpeaker:
 
     async def _session(self, view: View) -> bool:
         """Eine Verbindung vom ersten Ton bis zur Freigabe. True = eine andere App hat uebernommen."""
+        asked = time.monotonic()
         dev = await self._locate()
         if self._power is False and self._eiscp:
             self._eiscp.write(eiscp_frame("PWR01"))
             log.info("Netzwerk-Lautsprecher: schalte „%s“ ein", dev["name"])
             await asyncio.sleep(3)
         elif self._power is False and self._denon:
+            self._warmup = not self._renewed
+            if self._warmup:
+                self._queue.clear()
             self._denon.write(b"ZMON\r")
             log.info("Netzwerk-Lautsprecher: schalte „%s“ ein", dev["name"])
             for _ in range(20):
@@ -665,6 +690,8 @@ class NetSpeaker:
         log.info("Netzwerk-Lautsprecher: „%s“ verbunden nach %.1f s", dev["name"], time.monotonic() - began)
         alive = quiet = time.monotonic()
         poll_at, errors, unmute_at, state = 0.0, 0, None, ""
+        settled = False     # Rueckstand nach dem Start geprueft
+        net = False         # Denon stand in dieser Verbindung schon auf "Netzwerk"
         ours = False        # der Lautsprecher hat unsere Adresse schon gemeldet
         try:
             while True:
@@ -716,6 +743,9 @@ class NetSpeaker:
                         errors = 0
                     except (ConnectionError, ValueError):
                         errors += 1
+                        if settled and self._power is False:
+                            log.info("Netzwerk-Lautsprecher: „%s“ wurde ausgeschaltet", dev["name"])
+                            return True
                         if errors > 5:
                             raise ConnectionError(f"„{dev['name']}“ antwortet nicht mehr")
                         continue
@@ -728,9 +758,27 @@ class NetSpeaker:
                         return True
                     before, state = state, info.get("CurrentTransportState", "")
                     self._note_position(state, pos.get("RelTime", ""))
+                    net = net or self._input == "NET"
+                    if settled and state != "PLAYING" and (self._power is False or (net and self._input != "NET")):
+                        # Am Geraet umgeschaltet: neu zu verbinden wuerde den Eingang wieder wegreissen
+                        log.info("Netzwerk-Lautsprecher: „%s“ wurde %s", dev["name"],
+                                 "ausgeschaltet" if self._power is False else f"auf {self._input} umgestellt")
+                        return True
                     if state != before:
                         self._set_error("")
                         self._on_change()
+                    if state == "PLAYING" and not self._hold and view.state == "play" and not settled:
+                        settled = True
+                        rest, warmup = self._ahead(), self._warmup
+                        if not self._renewed and (warmup or rest > BASE_LATENCY + self.extra + 3):
+                            # Beim Aufwachen sammelt der Denon 14 s an und behielte diesen Rueckstand. Jetzt ist er wach:
+                            # neu verbinden. Bis hierher bekam er nur Stille, sonst waere der Anfang kurz zu hoeren.
+                            self._renewed = True
+                            log.info("Netzwerk-Lautsprecher: nach dem Start %.0f s Rueckstand, verbinde neu", rest)
+                            await self._soap("AVTransport", "Stop")
+                            if self._on_missed:
+                                await self._on_missed(time.monotonic() - asked if warmup else max(0.0, rest))
+                            return False
                     if state == "PLAYING" or self._hold:
                         alive = now
                     elif now - alive > 30:
@@ -841,7 +889,7 @@ class NetSpeaker:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 6)
         try:
             self.vmax = 100
-            for q in ("ZM?", "MU?", "MV?"):
+            for q in ("ZM?", "MU?", "SI?", "MV?"):
                 writer.write(q.encode() + b"\r")
                 await writer.drain()
                 await asyncio.sleep(0.1)
@@ -878,6 +926,8 @@ class NetSpeaker:
             self.muted = msg == "MUON"
         elif msg in ("ZMON", "ZMOFF"):
             self._power = msg == "ZMON"
+        elif re.fullmatch(r"SI[A-Z0-9/. ]{2,20}", msg):
+            self._input = msg[2:]
 
     async def _eiscp_loop(self, host: str, port: int) -> None:
         reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 6)

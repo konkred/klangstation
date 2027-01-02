@@ -3,6 +3,7 @@
 * beim Abspielen Fernseher einschalten und auf den Eingang des Pi umschalten
 * Tasten der TV-Fernbedienung (Play, Pause, Weiter ...) steuern Klangstation
 * Fernseher geht aus -> Wiedergabe pausieren; optional TV nach Stille ausschalten
+* Lautstaerke von AV-Receiver oder Fernseher fuer die Einblendung auf "Laeuft gerade" abfragen
 """
 from __future__ import annotations
 
@@ -11,8 +12,14 @@ import logging
 import os
 import re
 import shutil
+import struct
 import time
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
+
+try:
+    import fcntl
+except ImportError:     # nicht unter Linux (Entwicklung)
+    fcntl = None
 
 log = logging.getLogger("klangstation.cec")
 
@@ -22,6 +29,37 @@ _UI_CMD = re.compile(r"ui-cmd:\s*([a-z0-9-]+)", re.I)
 KEYS = {"play": "play", "pause": "pause", "pause-play-function": "toggle", "play-function": "play",
         "pause-play": "toggle", "select": "toggle", "stop": "stop", "stop-function": "stop",
         "forward": "next", "backward": "prev", "fast-forward": "next", "rewind": "prev"}
+
+TV, AUDIO_SYSTEM = 0, 5
+# linux/cec.h: struct cec_msg (56 Bytes) und struct cec_log_addrs (92 Bytes)
+_MSG = struct.Struct("=QQIIII16s7Bx")
+_TRANSMIT = 3 << 30 | _MSG.size << 16 | ord("a") << 8 | 5
+_LOG_ADDRS = 2 << 30 | 92 << 16 | ord("a") << 8 | 3
+_GIVE_AUDIO_STATUS, _REPORT_AUDIO_STATUS = 0x71, 0x7A
+
+
+def read_volume(device: str, address: int) -> Optional[Tuple[int, bool]]:
+    """Lautstaerke (0-100) und Stummschaltung eines Geraets, None ohne Antwort. Blockiert bis etwa 1 s.
+    Direkt ueber den Kernel statt ueber cec-ctl: die Abfrage laeuft jede Sekunde."""
+    fd = os.open(device, os.O_RDWR | os.O_CLOEXEC)
+    try:
+        addrs = bytearray(92)
+        fcntl.ioctl(fd, _LOG_ADDRS, addrs)
+        mask = struct.unpack_from("=H", addrs, 4)[0]
+        if not mask:
+            return None     # gerade nicht angemeldet, z. B. Fernseher ohne Hotplug-Signal
+        own = (mask & -mask).bit_length() - 1
+        msg = bytearray(_MSG.pack(0, 0, 2, 1000, 0, 0, bytes([own << 4 | address, _GIVE_AUDIO_STATUS]),
+                                  _REPORT_AUDIO_STATUS, 0, 0, 0, 0, 0, 0))
+        fcntl.ioctl(fd, _TRANSMIT, msg)
+        fields = _MSG.unpack(msg)
+        data, rx_status = fields[6], fields[8]
+        if not rx_status & 1 or fields[2] < 3 or data[1] != _REPORT_AUDIO_STATUS:
+            return None
+        level = data[2] & 0x7F
+        return (level, bool(data[2] & 0x80)) if level <= 100 else None     # 127 = unbekannt
+    finally:
+        os.close(fd)
 
 
 def device_for(output_id: str) -> Optional[str]:
@@ -113,6 +151,19 @@ class Cec:
         except (OSError, asyncio.TimeoutError) as exc:
             self.error = f"CEC-Befehl fehlgeschlagen: {exc}"
             return False
+
+    async def volume(self) -> Optional[Tuple[int, bool]]:
+        """Erst der AV-Receiver bzw. die Soundbar, sonst der Fernseher selbst."""
+        if not self.available or not fcntl:
+            return None
+        for address in (AUDIO_SYSTEM, TV):
+            try:
+                found = await asyncio.to_thread(read_volume, self.device, address)
+            except OSError:
+                return None
+            if found:
+                return found
+        return None
 
     async def standby(self) -> None:
         if self.available:

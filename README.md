@@ -37,7 +37,7 @@ eigene Musik auf Lautsprechern und Receivern, die das selbst nicht oder nur schl
 | **Gateway für Netzwerk-Lautsprecher** | spielt alle Quellen auf Lautsprechern und Receivern mit UPnP/DLNA, Lautstärke mit dem Gerät abgeglichen (siehe [Gateway](#gateway-für-netzwerk-lautsprecher)) |
 | Bibliothek | Alben, Interpreten, Genres, neu hinzugefügt, zuletzt gespielt, Ordner, Suche; Lieblingstitel per Stern |
 | Wiedergabelisten | speichern, laden, ab Eintrag abspielen, umbenennen, Einträge entfernen; auch Radiosender |
-| HDMI-CEC | TV beim Abspielen einschalten und Eingang wählen, TV-Fernbedienung, Pause bei TV aus, optional Standby |
+| HDMI-CEC | TV beim Abspielen einschalten und Eingang wählen, TV-Fernbedienung, Pause bei TV aus, optional Standby; „Läuft gerade“ blendet die Lautstärke von AV-Receiver oder TV ein |
 | „Läuft gerade“ | Vollbild unter `/tv` am HDMI-Ausgang oder in jedem Browser; ohne Wiedergabe Uhr, Wecker, Wetter ([Open-Meteo](https://open-meteo.com)) und zuletzt gehörte Cover; bei Bibliothek und CD der nächste Titel („Als Nächstes“); kurze Einblendung bei Lautstärke, Pause/Weiter und Titelsprung; oben rechts Verbindung (LAN oder WLAN mit Signalstärke), Datum und Uhrzeit, auf Laptops der Akkustand |
 | Schlummer-Timer & Wecker | Timer mit Ausblenden; Wecker mit Radio, Wiedergabeliste oder Bibliothek, wird langsam lauter |
 | Liedtexte | auf „Läuft gerade“ zeilengenau mitlaufend, aus einer `.lrc`-Datei neben dem Titel oder von [LRCLIB](https://lrclib.net) (frei, ohne Key); nicht bei Webradio |
@@ -126,8 +126,8 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | **Rechner** | Pi 4 | Thin Client, Celeron J4125 | Dell Latitude, i5 |
 | Installation von null | ✓ | ✓ | ✓ |
 | Update | ✓ | ✓ | |
-| Update aus der Oberfläche | | ✓ | |
-| Sichern und Einspielen | | ✓ | |
+| Update aus der Oberfläche | ✓ | ✓ | |
+| Sichern und Einspielen | ✓ | ✓ | |
 | Neustart | ✓ | ✓ | ✓ |
 | Herunterfahren aus der Oberfläche | | ✓ | |
 | „Läuft gerade“ | ✓ | ✓ | ✓ |

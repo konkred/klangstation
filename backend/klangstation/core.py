@@ -80,6 +80,7 @@ class Core:
         self.settings = Settings(DATA_DIR / "settings.json")
         self.auth = Auth(self.settings, DATA_DIR)
         self.cec = Cec()
+        self.cec_volume: Optional[dict] = None     # Lautstaerke von AV-Receiver oder Fernseher am HDMI
         self.cec.on_key = lambda action: self._spawn(self._remote_key(action))
         self.cec.on_tv_standby = lambda: self._spawn(self._tv_turned_off())
         self.tv_launch = 1   # erhoeht sich, wenn der Fernseh-Bildschirm (neu) angezeigt werden soll
@@ -178,6 +179,7 @@ class Core:
             asyncio.create_task(self._guarded("Bluetooth-Ueberwachung", self._bt_loop)),
             asyncio.create_task(self._guarded("Lautstaerke-Abgleich", self._knob_loop)),
             asyncio.create_task(self._guarded("CEC-Steuerung", self._cec_loop)),
+            asyncio.create_task(self._guarded("CEC-Lautstaerke", self._cec_volume_loop)),
             asyncio.create_task(self._guarded("Webradio-Waechter", self._stream_loop)),
             asyncio.create_task(self._guarded("Freigabe-Waechter", self._share_loop)),
             asyncio.create_task(self._guarded("Ausgabe-Waechter", self._busy_loop)),
@@ -863,6 +865,7 @@ class Core:
             "source": self.source,
             "device_name": self.settings.get("device_name"),
             "output": self.output.get("label", ""),
+            "cec_volume": self.cec_volume,
             "cd": self.cd_public(),
             "rip": self.ripper.public(),
             "media": self.media,
@@ -1635,6 +1638,23 @@ class Core:
                 self.cec.woke_at = 0.0
                 quiet_since = None
             was_playing = playing
+
+    async def _cec_volume_loop(self) -> None:
+        """Receiver und Fernseher melden Aenderungen nur einander, nicht uns -> nachfragen, damit "Laeuft gerade"
+        sie einblendet. Ist ein Netzwerk-Lautsprecher die Ausgabe, zeigt schon dessen Lautstaerke die Aenderung."""
+        fast_until = 0.0
+        while True:
+            found = None
+            if self.settings.get("cec_enabled") and not self.speaker.active:
+                found = await self.cec.volume()
+            now = {"level": found[0], "muted": found[1]} if found else None
+            if now != self.cec_volume:
+                if now and self.cec_volume:
+                    fast_until = time.monotonic() + 3
+                self.cec_volume = now
+                self.push()
+            # beim Drehen zuegig folgen; ohne Antwort (aus, kein CEC) den Bus in Ruhe lassen
+            await asyncio.sleep(10 if not found else 0.3 if time.monotonic() < fast_until else 1)
 
     async def _remote_key(self, action: str) -> None:
         """Taste auf der TV-Fernbedienung."""

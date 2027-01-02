@@ -306,6 +306,9 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   das für „von Hand geschlossen“ → schwarzes Bild bis zum Neustart (Wecker mit CEC, 02.01.2027). Nur Code 0 gilt als geschlossen, sonst neu starten (0.2.43).
 * **CEC und AV-Receiver:** Geht der Denon am eARC nicht mit dem LG an und aus, ist an ihm „HDMI Steuerung“ aus. Nur mit ARC antwortet er eingeschaltet, im Standby
   aber auf keinen CEC-Befehl („Not Acknowledged“). Mit HDMI-Steuerung weckt ihn der LG selbst, Klangstation muss nichts tun (02.01.2027).
+* **Lautstärke am Receiver anzeigen** (0.2.45): Der Denon meldet Änderungen per CEC nur dem LG, und der Pi kann fremden Verkehr nicht mitlesen (kein Monitor All) →
+  `_cec_volume_loop` fragt jede Sekunde `GIVE_AUDIO_STATUS` (beim Drehen alle 0,3 s, ohne Antwort alle 10 s), direkt per ioctl statt `cec-ctl`. Wert in Prozent, nicht
+  die Anzeige am Denon (25,5 = 28 %). Der LG selbst antwortet nicht, solange der Ton über den Denon läuft. Nur Anzeige (`cec_volume`), laut Nutzer geht es an LG und Denon.
 * **Chromium auf englischem System** bietet im Kiosk an, die deutsche Seite zu übersetzen →
   `--disable-features=Translate --lang=de` in `ks-tv-kiosk`, `tv.html` mit `translate="no"`.
 * **Kiosk lädt neue Oberflächen-Dateien nicht von selbst** → `web_build` im Zustand (Kennung aus Pfad, Größe und
@@ -436,8 +439,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   ging alles. Obergrenze 30 % hielt in beiden Fällen (Box nie dauerhaft darüber, am Drehrad kurz 37 %). Auslöser offen, nicht behoben.
 * **Denon:** Dauerlauf; am Gerät ausschalten während der Wiedergabe (0.2.40 nur nachgestellt); Bibliothek aus dem Standby (beginnt sie von vorn?).
 * **Pi, sonstiges:** Synology/SMB samt Ausfall und „Neu“ bei großer Bibliothek (Dauer von `sort -Last-Modified`; Zugangsdaten trägt der
-  Nutzer ein); eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit Kabel testen); Update-Knopf und Sicherung.
-  Unter Pi OS Lite schon bestanden (Küchen-Pi): Spotify, AirPlay, Bluetooth, UPnP, Webradio, Neustart.
+  Nutzer ein); eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit Kabel testen).
+  Unter Pi OS Lite schon bestanden (Küchen-Pi): Spotify, AirPlay, Bluetooth, UPnP, Webradio, Neustart, Update-Knopf, Sicherung.
 * **MusicBrainz drosselt** (503) auch bei wenigen, richtigen Anfragen; bei AirPlay fehlt dann das Cover. Ursache offen, vom Nutzer
   zurückgestellt (31.12.2026).
 * **Belegter Ausgang durch fremdes Programm:** Spotify gibt nach 10 s stumm auf, AirPlay scheitert stumm (MPD zeigt einen Hinweis).
@@ -645,6 +648,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   lauter; Abspielen schaltet LG und Denon ein, Bild kommt nach dem Browser-Absturz von selbst wieder; Ausschalten geht für beide; Play/Pause per LG-Fernbedienung.
   Ruhebildschirm „Aqua“ mit Cover Flow in 4K: Anzeige im Mittel 15 % eines Kerns (Spitze 56 % über 3 s), 45 °C, nicht gedrosselt.
   Equalizer über HDMI (vc4hdmi, `default:CARD=…` als slave): wirkt; Spotify läuft beim Ein- und Ausschalten weiter (0.2.44, laut Nutzer).
+  Update-Knopf 0.2.43 → 0.2.44 über GitHub: 77 s, angepasstes librespot bleibt erhalten; Sicherung einspielen (laut Nutzer und Protokoll).
 * Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
   keine Warnungen, Pi 44 °C, nicht gedrosselt.
 * Freigabe nach Stille im Alltag (01.01.2027, Protokoll): 5 min nach dem Ende der Wiedergabe freigegeben, kein Fehler. Danach 12 h Laufzeit:

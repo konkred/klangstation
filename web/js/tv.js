@@ -6,7 +6,7 @@ const KIND = { file: "Bibliothek", radio: "Webradio", cd: "Audio-CD", spotify: "
 
 let S = null, receivedAt = 0, lastArt = null, webBuild = null;
 // Lautstaerke-Anzeige: zuletzt gesehener Wert je Quelle, damit ein Quellenwechsel (z. B. MPD 60 -> Spotify 100) nicht aufblendet
-let osdLast = null, osdTimer = null;
+let osdLast = null, osdTimer = null, cecLast = null;
 // Pause/Weiter und Titelsprung: zuletzt gesehener Titel und Zustand (fuer die Einblendung)
 let playLast = null;
 // Liedtext zum aktuellen Titel: {key, data} - data null = (noch) keiner
@@ -88,6 +88,7 @@ function render() {
   renderLink();
   renderRec();
   renderVolume();
+  renderCecVolume();
   renderPlayback(n);
   if (!active) { drawDial(new Date()); renderIdle(); return; }
   $("#playing").classList.toggle("paused", n.state === "pause");
@@ -576,6 +577,15 @@ function renderVolume() {
   osdShow(vol === 0 ? "mute" : "vol", vol, vol);
 }
 
+/* Lautstaerke am AV-Receiver oder Fernseher (HDMI-CEC) */
+function renderCecVolume() {
+  const cur = S.cec_volume, prev = cecLast;
+  cecLast = cur;
+  if (!cur || !prev || cur.level === prev.level && cur.muted === prev.muted) return;
+  const vol = cur.muted ? 0 : cur.level;
+  osdShow(vol === 0 ? "mute" : "vol", vol, vol);
+}
+
 /* Pause/Weiter und Titelsprung. Nicht beim ersten Zustand, nicht beim Quellenwechsel und nicht, wenn ein Titel
    regulaer zu Ende lief (dann kaeme die Einblendung bei jedem Titel). Webradio: neue Stream-Titel sind kein Sprung. */
 function renderPlayback(n) {
@@ -652,7 +662,7 @@ function connect() {
       ? "Anmeldung nötig – bitte Klangstation im Browser öffnen und anmelden"
       : "Verbindung zur Klangstation wird hergestellt …";
     $("#playing").hidden = true; $("#idle").hidden = false;
-    osdLast = null; playLast = null;
+    osdLast = null; playLast = null; cecLast = null;
     setTimeout(connect, ev.code === 4401 ? 15000 : 2000);
   };
   ws.onopen = () => { waitLink = false; $("#idle-hint").textContent = ""; updateWait(); };

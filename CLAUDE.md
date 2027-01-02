@@ -68,7 +68,7 @@ Laptop-WLAN). Ältere Hinweise auf den Thin Client unten beschreiben frühere Te
 | Raspberry Pi 4 (4 GB) unterwegs (Hostname `KlangStation-PiLite`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@192.168.8.170` (SSH-Key, mobiler Reise-Router) | sudo ohne Passwort; Fernseher an HDMI 0; Synology dort nicht erreichbar |
 | Wincor Nixdorf Beetle (Hostname `Soundbird`, nach den Fujitsu-Soundbird-Boxen daran), Debian 13, `--tv-headless` | `ssh root@10.0.0.100` bzw. `Soundbird.fritz.box` (zu Hause) | seit 01.01.2027, vom Nutzer nach README installiert; Core 2 Quad Q9400 (ohne AVX), 8 GB, Intel-4-Grafik (G45), Monitor 1280x1024 an HDMI-A-2, Ton über USB-Karte ICUSBAUDIO7D (CM106), kein Bluetooth-Adapter; `last.sh` in `/root` misst die CPU des Kiosks |
 | Dell Latitude 5501 (Hostname `Dell-Latitude-KlangTest`, i5-9400H, 32 GB), Debian 13.7 ohne Desktop, x86_64 – **nur für laptop-spezifische Neuerungen** | `ssh debiandell@10.0.0.174` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; WLAN (Intel CNVi) über ifupdown/wpa_supplicant, nicht NetworkManager; HDA-Treiber (ALC3204 + Intel-HDMI), kein SOF |
-| Raspberry Pi 4 (4 GB) Küche (Hostname `KlangStation-Kueche`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@10.0.0.88` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; Gateway für MRX-5 und Denon, seit 31.12.2026; auf der SD-Karte des früheren Pi zu Hause (`raspberrypi`, Desktop), den gibt es nicht mehr |
+| Raspberry Pi 4 (4 GB) Küche (Hostname `KlangStation-Kueche`), Pi OS Lite (Debian 13), aarch64 | `ssh pi@10.0.0.88` (SSH-Key, zu Hause, nur WLAN) | sudo ohne Passwort; seit 02.01.2027 mit `--tv-headless` am LG-Fernseher (HDMI 0, 4K); Gateway für MRX-5 und Denon, seit 31.12.2026; auf der SD-Karte des früheren Pi zu Hause (`raspberrypi`, Desktop), den gibt es nicht mehr |
 | Pioneer MRX-5 („Lautsprecher in der Küche“) | `10.0.0.25` (Kabel) | Netzwerk-Lautsprecher, heißt am Gerät und in Spotify seit 31.12.2026 „Nicht benutzen“: UPnP 8888, eISCP 60128, Cast 8009; steht im Wohnbereich – Ton nur mit dem Nutzer |
 | Denon AVR-X1800H („Wohnzimmer“) | `10.0.0.22` | Receiver mit HEOS: UPnP 60006 (`/upnp/desc/aios_device/aios_device.xml`), Telnet 23, HEOS 1255, AirPlay 7000; im Standby erreichbar; Ton nur mit dem Nutzer |
 | NFS auf dem Laptop | `192.168.8.155:/mnt/nfsshare` (vom Nutzer angelegt, Adresse im Reise-Netz per DHCP) | Testalben von Claude nach den Tests gelöscht, Freigabe ist leer |
@@ -294,6 +294,9 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   Nacht 188/21, Winamp 213/21, Aqua 170/26, Hi-Fi 191/28, Luna 208/39, Bordsystem 11 %. Trägheit (Pegel, Zeiger) nach Zeit statt je Bild rechnen.
   Kurze Bewegung ist dagegen billig: Im „Bordsystem“ rollt der Liedtext seit 0.2.39 auch im Sparmodus weich weiter (0,5 s je Zeile, 60 Bilder/s,
   Beetle 12–36 % statt 5 % eines Kerns, je nach Tempo des Textes).
+* **`-webkit-box-reflect` ist am Pi 4 bei 4K sehr teuer:** Cover Flow mit elf gespiegelten Covern 6,5 Bilder/s und 125 % eines Kerns (02.01.2027, LG an HDMI 0),
+  ohne Spiegelung 28 → Spiegelung als zweites, gekipptes Bild unter einem Verlauf nach Schwarz (`mirrorOf` in `tv.js`): 30 Bilder/s auch beim Gleiten,
+  GPU und Renderer zusammen 15–90 %. Mehr als 30 kam dort nie an. „Aqua“ misst die Bildrate nicht (`checkPace` läuft nur in der Zeichenschleife).
 * **`top` zeigt am Beetle ~25 % „wa“** (und hohen IO-Druck), obwohl die Platte ruht: vermutlich MPD mit io_uring, kein Fehler.
 * **Chromium auf englischem System** bietet im Kiosk an, die deutsche Seite zu übersetzen →
   `--disable-features=Translate --lang=de` in `ks-tv-kiosk`, `tv.html` mit `translate="no"`.
@@ -414,7 +417,9 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
 * **Spotify-Abmeldung** (0.2.38): mit nachgestelltem librespot und im Browser geprüft, `--disable-credential-cache` stumm am Küchen-Pi. Mit dem Nutzer:
   „Konto abmelden“ und „nur Heimnetz“ am Gerät, Gegenprobe mit dem Handy über mobile Daten.
-* **Cover Flow** (0.2.41): CPU am Beetle messen; am LG-Fernseher und am Pi ansehen.
+* **Cover Flow** (0.2.41): CPU am Beetle messen.
+* **4K am Pi 4:** andere Erscheinungsbilder ruckeln dort („Klassisch“ 6 Bilder/s, „Bordsystem“ 19, gemessen 02.01.2027). Idee: Kiosk auf 1920x1080 stellen
+  (`wlr-randr`, zusätzliches Paket; cage 0.3.1).
 * **Sparmodus auf `/tv`** (0.2.36): am Pi am Fernseher prüfen, dass er dort nicht anspringt (`data-sparsam` an `<html>`).
 * **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer).
 * **Bluetooth-Regler im iPhone folgt manchmal nicht** (Küchen-Pi, 02.01.2027): In einer Verbindung forderte das iPhone von Anfang an keine

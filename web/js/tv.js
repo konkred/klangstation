@@ -42,18 +42,20 @@ function setArt(url, logo, name) {
   cover.classList.toggle("logo", !!logo);
   const text = logo ? initials(name) || "♪" : "♪";
   if (fb.textContent !== text) { fb.textContent = text; fb.classList.toggle("initials", text !== "♪"); }
-  if (url === lastArt) return;
+  if (url === lastArt) { mirrorArt(); return; }
   lastArt = url;
   const img = $("#art");
   // Bis das neue Bild da ist, Platzhalter zeigen, sonst bleibt das alte Cover stehen
   img.hidden = true; fb.hidden = false;
+  mirrorArt();
   if (!url) return;
   img.onload = () => {
     if (lastArt !== url) return;
     cover.classList.toggle("small-logo", img.naturalWidth > 0 && img.naturalWidth < 128);
     img.hidden = false; fb.hidden = true;
+    mirrorArt();
   };
-  img.onerror = () => { if (lastArt === url) { img.hidden = true; fb.hidden = false; } };
+  img.onerror = () => { if (lastArt === url) { img.hidden = true; fb.hidden = false; mirrorArt(); } };
   img.referrerPolicy = "no-referrer";
   img.src = url;
 }
@@ -155,9 +157,15 @@ function placeFlow(box, items, start) {
       const img = new Image();
       img.alt = "";
       img.referrerPolicy = "no-referrer";
-      img.onerror = () => img.replaceWith(Object.assign(document.createElement("b"), { textContent: "♪" }));
+      const mirror = Object.assign(document.createElement("div"), { className: "mirror" });
+      img.onerror = () => {
+        img.replaceWith(Object.assign(document.createElement("b"), { textContent: "♪" }));
+        mirror.textContent = "";
+        mirror.append(mirrorOf(el.firstChild));
+      };
       img.src = it.art;
-      el.append(img);
+      mirror.append(mirrorOf(img));
+      el.append(img, mirror);
       el.style.transform = flowPose(start && it.key in start ? start[it.key] : it.d);
       box.append(el);
       el.offsetWidth;  // Startplatz uebernehmen, sonst gleitet es nicht
@@ -167,6 +175,20 @@ function placeFlow(box, items, start) {
     el.style.opacity = Math.abs(it.d) > FLOW_SIDE ? 0 : 1;
   }
   old.forEach((el) => el.remove());
+}
+// Spiegelung als zweites, gekipptes Bild: -webkit-box-reflect kostete am Pi 4 bei 4K drei Viertel der Bildrate
+function mirrorOf(el) {
+  const c = el.cloneNode(true);
+  c.removeAttribute("id");
+  return c;
+}
+function mirrorArt() {
+  const box = $("#art-mirror"), src = $("#art").hidden ? $("#art-fallback") : $("#art");
+  const key = isAqua() ? (src.src || src.textContent) + src.className : "";
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.textContent = "";
+  if (key) box.append(mirrorOf(src));
 }
 function renderFlow(n) {
   if (!isAqua()) { if (flowNow) { flowNow = null; $("#flow").textContent = ""; } return; }
@@ -182,7 +204,7 @@ function renderFlow(n) {
   const moved = last && last.key !== key && (last.title !== n.title || radio);
   placeFlow($("#flow"), rest, moved ? { [last.key]: 0 } : null);
   if (moved && !isWeak()) {
-    for (const el of [$("#art"), $("#art-fallback")])
+    for (const el of [$("#art"), $("#art-fallback"), $("#art-mirror")])
       el.animate([{ transform: flowPose(1) }, { transform: flowPose(0) }], { duration: 700, easing: "cubic-bezier(.25,.7,.3,1)" });
   }
 }

@@ -7,7 +7,7 @@ html[data-theme="aqua"] {
   --ink-dim: #b9bec5;
   --font: Chicago, Charcoal, Geneva, "Lucida Grande", "Helvetica Neue", "DejaVu Sans", sans-serif;
 }
-html[data-theme="aqua"] body { background: linear-gradient(180deg, #000 0 45%, #1b1d20 78%, #2c2f33); }
+html[data-theme="aqua"] body { background: #000; }
 html[data-theme="aqua"] .top { background: linear-gradient(180deg, rgba(0,0,0,.25), transparent); color: #c9ccd0; }
 html[data-theme="aqua"] .orb {
   width: 1.8vh; height: 1.8vh; margin-right: 5vh;
@@ -27,7 +27,7 @@ html[data-theme="aqua"] .artist { color: #1f3b52; }
 html[data-theme="aqua"] .album { color: #3a4a54; }
 html[data-theme="aqua"] .badge { color: #1f2a30; background: linear-gradient(180deg, #e8eef2, #b0bcc4); border-radius: .4vh; box-shadow: 0 .1vh .2vh rgba(0,0,0,.3); }
 html[data-theme="aqua"] .bar { height: 1.4vh; border-radius: .3vh; background: #dfe6ea; box-shadow: inset 0 .1vh .3vh rgba(0,0,0,.4), 0 0 0 .15vh #3a4a54; }
-html[data-theme="aqua"] .fill { background: linear-gradient(180deg, #7fb3e8, #2f6fb8); box-shadow: none; }
+html[data-theme="aqua"] .fill { background: linear-gradient(180deg, #7fb3e8, #2f6fb8); box-shadow: none; transition: none; }  /* gleitend zeichnete der Pi bei 4K dauernd neu */
 html[data-theme="aqua"] .times { color: #2a3a44; }
 html[data-theme="aqua"] .format { color: #4a5a63; }
 html[data-theme="aqua"] .lyrics .line { color: rgba(31,42,48,.45); }
@@ -47,9 +47,16 @@ html[data-theme="aqua"] .playing {
 }
 html[data-theme="aqua"] .playing.with-lyrics { --c: min(27vh, 24vw); }
 html[data-theme="aqua"] .playing .cover { width: var(--c); height: var(--c); flex: none; isolation: isolate; -webkit-box-reflect: unset; }
-html[data-theme="aqua"] .playing .cover > img, html[data-theme="aqua"] .playing .cover-fallback,
-html[data-theme="aqua"] .flow-item { -webkit-box-reflect: below .2vh linear-gradient(transparent 70%, rgba(255,255,255,.28)); }
-html[data-theme="aqua"] .playing .cover > img, html[data-theme="aqua"] .playing .cover-fallback { border-radius: 0; box-shadow: none; }
+/* Spiegelung: gekipptes Bild, das nach Schwarz auslaeuft (tv.js, mirrorOf) */
+html[data-theme="aqua"] .mirror {
+  display: block; position: absolute; top: 100.6%; left: 0; width: 100%; height: 30%; overflow: hidden;
+  transform-origin: 50% -167%;   /* Mitte des Covers, damit es sich mit ihm dreht */
+}
+html[data-theme="aqua"] .mirror > * { position: absolute; top: 0; left: 0; width: var(--c); height: var(--c); transform: scaleY(-1); }
+html[data-theme="aqua"] .mirror::after {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, rgba(0,0,0,.72), #000 96%);
+}
+html[data-theme="aqua"] .playing .cover img, html[data-theme="aqua"] .playing .cover-fallback { border: 0; border-radius: 0; box-shadow: none; }
 html[data-theme="aqua"] .playing .cover-fallback { font-size: calc(var(--c) * .4); }
 html[data-theme="aqua"] .playing .cover-fallback.initials { font-size: calc(var(--c) * .25); }
 html[data-theme="aqua"] .flow { display: block; position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; }
@@ -58,7 +65,7 @@ html[data-theme="aqua"] .flow-item {
   transition: transform .7s cubic-bezier(.25,.7,.3,1), opacity .7s;
 }
 html[data-theme="aqua"] .flow .flow-item img, html[data-theme="aqua"] .flow-item b {
-  display: block; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0; box-shadow: none;
+  display: block; width: var(--c); height: var(--c); padding: 0; border: 0; border-radius: 0; box-shadow: none;
   object-fit: cover; image-rendering: auto; background: none;
 }
 html[data-theme="aqua"] .flow .flow-item.station img { object-fit: contain; padding: 10%; background: #f4f7fb; }

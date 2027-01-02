@@ -19,7 +19,7 @@ body {
 /* nur im Theme Bordsystem sichtbar (tv-bord.css) */
 .sources, .scale, .idle-dial { display: none; }
 /* Cover Flow: nur im Theme Aqua sichtbar (tv-aqua.css) */
-.flow, .idle-flow { display: none; }
+.flow, .idle-flow, .mirror { display: none; }
 #bg { position: fixed; inset: 0; width: 100%; height: 100%; opacity: .55; }
 
 .top {

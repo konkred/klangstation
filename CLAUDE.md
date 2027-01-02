@@ -199,6 +199,10 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   App findet das Gerät erst nach 30–60 s wieder. Die Hook-Ereignisse kommen zu spät (am Pi ~0,4 s je Aufruf,
   „loading“ erst nach ~4 s) → Backend `subprocess` mit `system/ks-spotify-sink`: wartet bis 10 s auf das Gerät,
   meldet „sink busy“, Klangstation gibt es frei.
+* **librespot beim Ausgabewechsel nicht neu starten** (02.01.2027): Nach dem Einschalten des Equalizers kam 2 min lang alle ~6 s `session_disconnected`, ohne
+  „Spirc shut down unexpectedly“ → vermutlich meldet das iPhone das Gerät immer wieder neu an (Zeroconf), librespot bricht dafür jedes Mal die Sitzung ab.
+  Jetzt steht das ALSA-Gerät in `run/spotify-device`, `_switch_spotify` beendet nur `aplay`, librespot startet `ks-spotify-sink` selbst neu (0.2.44). Neustart nur
+  noch bei anderen Argumenten (Name, Bitrate, Netzwerk-Lautsprecher).
 * **Debian setzt `LANG=de_DE`** (Thin Client): aplay, bluealsa, GStreamer und MPD melden dann „Das Gerät oder die Ressource ist
   belegt“ statt „busy“ → `ks-spotify-sink` brach sofort ab statt zu warten, Spotify sprang nach wenigen Sekunden zum nächsten
   Titel, ohne Ton. Dienst läuft mit `LC_ALL=C.UTF-8` (0.2.21). Meldungen nie ohne englische Locale auswerten.
@@ -431,8 +435,6 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   den Wert aber trotzdem → `read_volume` liefert einen falschen Stand, `_knob` schluckt den Fehler (nur Debug). Nach Trennen und neu Verbinden
   ging alles. Obergrenze 30 % hielt in beiden Fällen (Box nie dauerhaft darüber, am Drehrad kurz 37 %). Auslöser offen, nicht behoben.
 * **Denon:** Dauerlauf; am Gerät ausschalten während der Wiedergabe (0.2.40 nur nachgestellt); Bibliothek aus dem Standby (beginnt sie von vorn?).
-* **Pi am Fernseher** (Küchen-Pi am LG, `--tv-headless`): Ruhebildschirm, Equalizer an vc4hdmi
-  (`default:CARD=…` als slave).
 * **Pi, sonstiges:** Synology/SMB samt Ausfall und „Neu“ bei großer Bibliothek (Dauer von `sort -Last-Modified`; Zugangsdaten trägt der
   Nutzer ein); eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit Kabel testen); Update-Knopf und Sicherung.
   Unter Pi OS Lite schon bestanden (Küchen-Pi): Spotify, AirPlay, Bluetooth, UPnP, Webradio, Neustart.
@@ -641,6 +643,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   angepasstes librespot aktiv, nichts spielt.
 * Am LG 55NANO80 (HDMI 0, 4K/30) mit Denon am eARC, 02.01.2027 (0.2.43, laut Nutzer und Protokoll): Wecker schaltet den LG ein, Radio wird bis 50 %
   lauter; Abspielen schaltet LG und Denon ein, Bild kommt nach dem Browser-Absturz von selbst wieder; Ausschalten geht für beide; Play/Pause per LG-Fernbedienung.
+  Ruhebildschirm „Aqua“ mit Cover Flow in 4K: Anzeige im Mittel 15 % eines Kerns (Spitze 56 % über 3 s), 45 °C, nicht gedrosselt.
+  Equalizer über HDMI (vc4hdmi, `default:CARD=…` als slave): wirkt; Spotify läuft beim Ein- und Ausschalten weiter (0.2.44, laut Nutzer).
 * Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
   keine Warnungen, Pi 44 °C, nicht gedrosselt.
 * Freigabe nach Stille im Alltag (01.01.2027, Protokoll): 5 min nach dem Ende der Wiedergabe freigegeben, kein Fehler. Danach 12 h Laufzeit:

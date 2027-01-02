@@ -5,6 +5,8 @@
 # wartet stattdessen, bis das Geraet frei ist. Die Meldung "sink busy" laesst Klangstation das Geraet freigeben.
 export LC_ALL=C  # "busy" statt lokalisiertem "belegt"
 DEV="$1"
+# Datei mit dem Geraetenamen: so wechselt der Ausgang, ohne dass librespot neu starten muss
+[ -f "$DEV" ] && DEV="$(<"$DEV")"
 FMT=(-q -t raw -f S16_LE -r 44100 -c 2 -D "$DEV")
 for i in $(seq 1 50); do
     # Probe ohne Daten: oeffnet und schliesst das Geraet, ohne etwas von stdin zu verbrauchen

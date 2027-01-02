@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import secrets
+import signal
 import socket
 import time
 import uuid
@@ -40,10 +41,26 @@ from .weather import Weather
 log = logging.getLogger("klangstation.core")
 
 SPOTIFY_VOLUME = RUN_DIR / "spotify-volume"
+SPOTIFY_DEVICE = RUN_DIR / "spotify-device"   # ALSA-Geraet fuer ks-spotify-sink
 SPOTIFY_LOGIN = DATA_DIR / "librespot" / "credentials.json"   # legt librespot an, sobald ein Handy es auswaehlt
 SPOTIFY_EVENTS_START = {"loading", "playing"}
 # Dateisysteme, auf die ks-netmount gerippte CDs schreiben kann (fuseblk = NTFS ueber ntfs-3g)
 WRITABLE_FS = {"vfat", "exfat", "ext2", "ext3", "ext4", "ntfs3", "fuseblk", "btrfs", "xfs", "f2fs"}
+
+
+def _end_sinks(pid: int) -> None:
+    """Beendet die Tonausgabe von librespot (ks-spotify-sink, nach dem Warten aplay), nicht aber die Hooks."""
+    for task in Path(f"/proc/{pid}/task").glob("*/children"):
+        try:
+            children = [int(c) for c in task.read_text().split()]
+        except OSError:
+            continue
+        for child in children:
+            try:
+                if Path(f"/proc/{child}/comm").read_text().strip() in ("aplay", "ks-spotify-sink"):
+                    os.kill(child, signal.SIGKILL)
+            except OSError:
+                pass
 
 
 def _media_kind(uri: str) -> Optional[str]:
@@ -215,6 +232,7 @@ class Core:
     async def apply_audio(self, which=("mpd", "airplay", "spotify", "upnp", "bluetooth", "cec")) -> None:
         s = self.settings
         self.output, dev = await self._setup_output()
+        kept = False    # Spotify laeuft weiter, nur seine Tonausgabe wechselt
         net = self.speaker.active
         bitperfect = s.get("bitperfect") and not net   # die Schleife hat ein festes Format
         name = s.get("device_name")
@@ -251,12 +269,15 @@ class Core:
             self.airplay.reset()
         if "spotify" in which:
             if s.get("spotify_enabled"):
-                await self._start_spotify(dev)
+                kept = await self._switch_spotify(dev)
+                if not kept:
+                    await self._start_spotify(dev)
             else:
                 await self.daemons["spotify"].stop()
                 if not s.get("spotify_remote"):
                     SPOTIFY_LOGIN.unlink(missing_ok=True)
-            self.spotify = {}
+            if not kept:
+                self.spotify = {}
         if "upnp" in which:
             self.upnp.reset()
             if s.get("upnp_enabled"):
@@ -280,25 +301,43 @@ class Core:
                 await self.cec.setup(name, dev)
                 if self.cec.available:
                     await self.daemons["cec"].start(self.cec.monitor_args())
-        if self.source in ("airplay", "spotify", "upnp", "bluetooth") and self.source in which:
+        if self.source in ("airplay", "spotify", "upnp", "bluetooth") and self.source in which \
+                and not (kept and self.source == "spotify"):
             self.source = "idle"
 
-    async def _start_spotify(self, dev: str) -> None:
+    async def _switch_spotify(self, dev: str) -> bool:
+        """Anderer Ausgang oder Equalizer: librespot weiterlaufen lassen und nur die Tonausgabe dahinter beenden,
+        librespot startet sie sofort neu, und ks-spotify-sink liest dann das neue Geraet. Nach einem Neustart
+        meldet sich das iPhone teils minutenlang alle 6 s neu an, und jedes Mal reisst die Verbindung ab.
+        False: librespot laeuft nicht oder braucht andere Argumente."""
+        args, env, _ = self._spotify_args()
+        daemon = self.daemons["spotify"]
+        if not daemon.runs_with(args, env):
+            return False
+        SPOTIFY_DEVICE.write_text(audio.alsa_device(dev, False) + "\n", encoding="utf-8")
+        await asyncio.to_thread(_end_sinks, daemon.proc.pid)
+        return True
+
+    def _spotify_args(self) -> tuple:
         s = self.settings
         level = None
         if self.speaker.active:
             # nie 0: librespot wuerde den Ton selbst stummschalten, auch wenn der Lautsprecher danach lauter wird
             level = max(1, self.speaker.volume) if self.speaker.volume >= 0 else 30
-        self._spotify_level = level
-        args = audio.librespot_args(name=s.get("device_name"), device=dev, bitrate=s.get("spotify_bitrate"),
+        args = audio.librespot_args(name=s.get("device_name"), device=SPOTIFY_DEVICE, bitrate=s.get("spotify_bitrate"),
                                     hook=HOOK_PATH, sink=SPOTIFY_SINK, cache=DATA_DIR / "librespot",
                                     port=SPOTIFY_ZEROCONF_PORT, volume=level,
                                     remember=s.get("spotify_remote"))
-        if not s.get("spotify_remote"):
+        return args, dict(self._hook_env(), KS_VOLUME_SOCKET=str(SPOTIFY_VOLUME)), level
+
+    async def _start_spotify(self, dev: str) -> None:
+        args, env, self._spotify_level = self._spotify_args()
+        SPOTIFY_DEVICE.write_text(audio.alsa_device(dev, False) + "\n", encoding="utf-8")
+        if not self.settings.get("spotify_remote"):
             await self.daemons["spotify"].stop()
             SPOTIFY_LOGIN.unlink(missing_ok=True)
         SPOTIFY_VOLUME.unlink(missing_ok=True)
-        await self.daemons["spotify"].start(args, dict(self._hook_env(), KS_VOLUME_SOCKET=str(SPOTIFY_VOLUME)))
+        await self.daemons["spotify"].start(args, env)
 
     async def spotify_logout(self) -> None:
         """Vergisst das Spotify-Konto: ohne gespeicherte Anmeldung ist das Geraet nur noch im Heimnetz auswaehlbar,

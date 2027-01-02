@@ -513,9 +513,10 @@ def bluealsa_aplay_args(*, device: str, flat: bool = False) -> List[str]:
     return ["--pcm=" + alsa_device(device, False), "--volume=" + ("none" if flat else "software"), "--single-audio"]
 
 
-def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Path, cache: Path,
+def librespot_args(*, name: str, device: Path, bitrate: int, hook: Path, sink: Path, cache: Path,
                    port: int, volume: Optional[int] = None, remember: bool = True) -> List[str]:
-    """remember: Anmeldung speichern, das Geraet bleibt dann auch ausserhalb des Heimnetzes im Konto.
+    """device: Datei mit dem ALSA-Geraet, ks-spotify-sink liest sie bei jedem Start der Wiedergabe.
+    remember: Anmeldung speichern, das Geraet bleibt dann auch ausserhalb des Heimnetzes im Konto.
     volume: Lautstaerke des Netzwerk-Lautsprechers. Der Regler im Handy stellt dann das Geraet selbst (core);
     librespot regelt nur noch ueber 0,1 dB, also praktisch gar nicht ("fixed" wuerde den Regler im Handy sperren)."""
     return [
@@ -524,7 +525,7 @@ def librespot_args(*, name: str, device: str, bitrate: int, hook: Path, sink: Pa
         # nicht "alsa": librespot beendet sich bei belegtem Geraet, ks-spotify-sink wartet stattdessen
         "--backend", "subprocess",
         "--format", "S16",
-        "--device", f"{sink} {alsa_device(device, False)}",
+        "--device", f"{sink} {device}",
         "--bitrate", str(bitrate),
         "--initial-volume", str(100 if volume is None else volume),
         "--volume-ctrl", "log",

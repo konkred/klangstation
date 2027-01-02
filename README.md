@@ -143,13 +143,13 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | CEC | ✓ | | |
 | Schlummer-Timer, Wecker | ✓ (Wecker) | ✓ | ✓ |
 | Musik hochladen | | ✓ | |
-| Equalizer (auch 7.1 an USB-Karte), Lautstärke angleichen, Überblenden | | ✓ | ✓ (ohne Equalizer) |
+| Equalizer (auch 7.1 an USB-Karte), Lautstärke angleichen, Überblenden | ✓ (Equalizer) | ✓ | ✓ (ohne Equalizer) |
 | Sperrbildschirm, Home-Bildschirm-App (iPhone) | | ✓ | |
 | Erscheinungsbilder | | ✓ | |
 | Laptop: Deckel, Bildschirm am Fernseher | | | ✓ |
 
 Leere Felder sind dort noch nicht geprüft. Am Pi folgen noch
-Freigabe über SMB, Equalizer und die übrigen Punkte.
+Freigabe über SMB und die übrigen Punkte.
 
 </details>
 

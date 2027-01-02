@@ -22,6 +22,8 @@ class Daemon:
         self.binary = binary
         self.on_line = on_line
         self.cmd: Optional[List[str]] = None
+        self._args: List[str] = []
+        self._extra_env: Dict[str, str] = {}
         self.env: Optional[Dict[str, str]] = None
         self.proc: Optional[asyncio.subprocess.Process] = None
         self.tail: "collections.deque[str]" = collections.deque(maxlen=40)
@@ -54,6 +56,10 @@ class Daemon:
         self.env = dict(os.environ, **self._extra_env)
         self._stopping = False
         self._task = asyncio.create_task(self._supervise())
+
+    def runs_with(self, args: List[str], env: Optional[Dict[str, str]] = None) -> bool:
+        """Laeuft schon mit genau diesen Argumenten: ein Neustart wuerde nichts aendern."""
+        return self.running and not self._stopping and (self._args, self._extra_env) == (list(args), dict(env or {}))
 
     async def restart(self) -> None:
         if self.cmd:

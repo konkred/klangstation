@@ -298,6 +298,10 @@ Testgeräten hinterlegt. Der Laptop löst keine `.local`-Namen auf (kein nss-mdn
   ohne Spiegelung 28 → Spiegelung als zweites, gekipptes Bild unter einem Verlauf nach Schwarz (`mirrorOf` in `tv.js`): 30 Bilder/s auch beim Gleiten,
   GPU und Renderer zusammen 15–90 %. Mehr als 30 kam dort nie an. „Aqua“ misst die Bildrate nicht (`checkPace` läuft nur in der Zeichenschleife).
 * **`top` zeigt am Beetle ~25 % „wa“** (und hohen IO-Druck), obwohl die Platte ruht: vermutlich MPD mit io_uring, kein Fehler.
+* **Fernseher aus und wieder an:** Der Bildschirm verschwindet kurz (LG am Pi 4: viermal in 45 s), Chromium stürzt dabei ab (SIGTRAP, 133). `ks-tv-kiosk` hielt
+  das für „von Hand geschlossen“ → schwarzes Bild bis zum Neustart (Wecker mit CEC, 02.01.2027). Nur Code 0 gilt als geschlossen, sonst neu starten (0.2.43).
+* **CEC und AV-Receiver:** Geht der Denon am eARC nicht mit dem LG an und aus, ist an ihm „HDMI Steuerung“ aus. Nur mit ARC antwortet er eingeschaltet, im Standby
+  aber auf keinen CEC-Befehl („Not Acknowledged“). Mit HDMI-Steuerung weckt ihn der LG selbst, Klangstation muss nichts tun (02.01.2027).
 * **Chromium auf englischem System** bietet im Kiosk an, die deutsche Seite zu übersetzen →
   `--disable-features=Translate --lang=de` in `ks-tv-kiosk`, `tv.html` mit `translate="no"`.
 * **Kiosk lädt neue Oberflächen-Dateien nicht von selbst** → `web_build` im Zustand (Kennung aus Pfad, Größe und
@@ -427,7 +431,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
   den Wert aber trotzdem → `read_volume` liefert einen falschen Stand, `_knob` schluckt den Fehler (nur Debug). Nach Trennen und neu Verbinden
   ging alles. Obergrenze 30 % hielt in beiden Fällen (Box nie dauerhaft darüber, am Drehrad kurz 37 %). Auslöser offen, nicht behoben.
 * **Denon:** Dauerlauf; am Gerät ausschalten während der Wiedergabe (0.2.40 nur nachgestellt); Bibliothek aus dem Standby (beginnt sie von vorn?).
-* **Pi am Fernseher** (Pi OS Lite, `--tv-headless`): Wecker mit CEC (Fernseher an?), Ruhebildschirm, Equalizer an vc4hdmi
+* **Pi am Fernseher** (Küchen-Pi am LG, `--tv-headless`): Ruhebildschirm, Equalizer an vc4hdmi
   (`default:CARD=…` als slave).
 * **Pi, sonstiges:** Synology/SMB samt Ausfall und „Neu“ bei großer Bibliothek (Dauer von `sort -Last-Modified`; Zugangsdaten trägt der
   Nutzer ein); eingebautes WLAN verbinden/trennen samt WLAN-Symbol auf `/tv` (nur mit Kabel testen); Update-Knopf und Sicherung.
@@ -635,6 +639,8 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * Spotify mit angepasstem librespot: Regler im Handy folgt dem Drehrad und umgekehrt (laut Nutzer, 0.2.33).
 * Neustart des Pi über die API: SSH nach 33 s, Web nach 38 s, alle Dienste da, MRX-5 wieder Ausgabe, Lautstärke übernommen (69 %),
   angepasstes librespot aktiv, nichts spielt.
+* Am LG 55NANO80 (HDMI 0, 4K/30) mit Denon am eARC, 02.01.2027 (0.2.43, laut Nutzer und Protokoll): Wecker schaltet den LG ein, Radio wird bis 50 %
+  lauter; Abspielen schaltet LG und Denon ein, Bild kommt nach dem Browser-Absturz von selbst wieder; Ausschalten geht für beide; Play/Pause per LG-Fernbedienung.
 * Dauerlauf 90 min mit Spotify (0.2.33): durchgehend gespielt, eine einzige Verbindung zur Box, Verzögerung gleichbleibend 2,0–2,3 s,
   keine Warnungen, Pi 44 °C, nicht gedrosselt.
 * Freigabe nach Stille im Alltag (01.01.2027, Protokoll): 5 min nach dem Ende der Wiedergabe freigegeben, kein Fehler. Danach 12 h Laufzeit:

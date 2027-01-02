@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict
 
-VERSION = "0.2.42"
+VERSION = "0.2.43"
 
 _ROOT = Path(__file__).resolve().parents[2]
 

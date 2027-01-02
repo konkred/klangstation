@@ -109,7 +109,7 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Zubehör | Getestet mit | Hinweis |
 |---|---|---|
 | Tonausgang | Klinke (Pi), HDMI, DisplayPort, PC-Lautsprecher, Laptop-Lautsprecher; 5.1/7.1 nur ohne echte Karte geprüft | USB-DACs und I²S-HATs werden erkannt, sind aber nicht getestet |
-| Fernseher | Fernseher an HDMI (Pi, Laptop), DP-Monitor | CEC am Pi unter Pi OS Lite noch nicht geprüft; am PC braucht CEC einen USB-Adapter |
+| Fernseher | Fernseher an HDMI (Pi, Laptop), DP-Monitor | CEC am Pi mit LG und Denon geprüft; am PC braucht CEC einen USB-Adapter |
 | CD-Laufwerk | USB-Laufwerk Samsung SE-218GN | USB-Laufwerk am Pi nur mit Y-Kabel oder aktivem Hub |
 | Bluetooth | eingebaut am Laptop und am Pi 4 | |
 | Netzwerk-Lautsprecher | Pioneer MRX-5, Denon AVR-X1800H | am Pi 4 im WLAN |
@@ -140,8 +140,8 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | CD abspielen und rippen, auch auf USB | | ✓ | |
 | Freigabe, auch bei Serverausfall | NFS | | |
 | USB-Sticks, auch Abziehen im Betrieb | | ✓ | |
-| CEC | | | |
-| Schlummer-Timer, Wecker | | ✓ | ✓ |
+| CEC | ✓ | | |
+| Schlummer-Timer, Wecker | ✓ (Wecker) | ✓ | ✓ |
 | Musik hochladen | | ✓ | |
 | Equalizer (auch 7.1 an USB-Karte), Lautstärke angleichen, Überblenden | | ✓ | ✓ (ohne Equalizer) |
 | Sperrbildschirm, Home-Bildschirm-App (iPhone) | | ✓ | |
@@ -149,7 +149,7 @@ Sitzung in Regler, Anschlüsse und Bluetooth eingreifen, der Rechner schliefe ei
 | Laptop: Deckel, Bildschirm am Fernseher | | | ✓ |
 
 Leere Felder sind dort noch nicht geprüft. Am Pi folgen noch
-CEC, Freigabe über SMB, Equalizer und die übrigen Punkte.
+Freigabe über SMB, Equalizer und die übrigen Punkte.
 
 </details>
 
@@ -535,6 +535,7 @@ systemctl status ks-netmount.socket # Hilfsdienst für Freigaben
   Klangstation das. Manche USB-Laufwerke brauchen einen eigenen Netzteil- bzw. Y-Kabel-Anschluss.
 * **„Läuft gerade“ bleibt schwarz:** `journalctl -u klangstation-tv -b` prüfen; Monitor vor dem Start
   anschließen; unter *Optionen › Fernseher* muss der Bildschirm eingeschaltet sein.
+* **AV-Receiver geht nicht mit an oder aus:** Am Receiver die HDMI-Steuerung (CEC) einschalten, ARC allein reicht nicht.
 * **CEC reagiert nicht:** Am Fernseher die CEC-Funktion einschalten (Samsung „Anynet+“, LG „SimpLink“, Sony
   „Bravia Sync“, Philips „EasyLink“). PC-Monitore unterstützen CEC meist gar nicht.
   Test: `cec-ctl -d /dev/cec0 --to 0 --give-device-power-status`.

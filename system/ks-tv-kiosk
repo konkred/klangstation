@@ -1,7 +1,7 @@
 #!/bin/bash
 # Zeigt den "Laeuft gerade"-Bildschirm von Klangstation im Vollbild.
 # Laeuft unter cage (klangstation-tv.service, install.sh --tv-headless).
-# Ist der Bildschirm in den Optionen aus, wird das Fenster geschlossen. Von Hand geschlossen (Alt+F4)
+# Stuerzt der Browser ab, startet er neu. Ist der Bildschirm in den Optionen aus, wird das Fenster geschlossen. Von Hand geschlossen (Alt+F4)
 # bleibt es zu, bis in den Optionen "Jetzt am HDMI-Ausgang anzeigen" gedrueckt wird.
 URL="http://127.0.0.1:@PORT@"
 BROWSER="$(command -v chromium || command -v chromium-browser || true)"
@@ -29,7 +29,20 @@ while true; do
         enabled="$(printf '%s' "$status" | grep -o '"enabled":[a-z]*' | cut -d: -f2)"
         launch="$(printf '%s' "$status" | grep -o '"launch":[0-9]*' | cut -d: -f2)"
         running=0
-        [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=1
+        if [ -n "$pid" ]; then
+            if kill -0 "$pid" 2>/dev/null; then
+                running=1
+            else
+                # Chromium stuerzt ab, wenn der Fernseher aus- und wieder eingeschaltet wird (Bildschirm verschwindet
+                # kurz). Nur mit Code 0 wurde das Fenster von Hand geschlossen
+                wait "$pid"; rc=$?
+                pid=""
+                if [ "$rc" != 0 ]; then
+                    echo "Browser beendet (Code $rc), starte neu" >&2
+                    last=""
+                fi
+            fi
+        fi
         if [ "$enabled" = "true" ] && [ "$running" = 0 ] && [ "$launch" != "$last" ]; then
             start_browser
             last="$launch"

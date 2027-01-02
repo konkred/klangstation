@@ -350,7 +350,7 @@ sie. Überblenden geht mit 2, 5 oder 10 Sekunden. Bei *Bit-perfekt* ist beides a
 ### Erscheinungsbild
 
 **Klassisch** (Media Player der 2000er, oben), **Frutiger Aero** (Glas und Himmel, Bibliothek oben rechts), **Nacht**
-(fast schwarz, für dunkle Räume), **Winamp Classic**, **Aqua** (Mac OS X um 2004), **Hi-Fi-Anlage** (Holz und VU-Meter),
+(fast schwarz, für dunkle Räume), **Winamp Classic**, **Aqua** (Mac OS X um 2004, „Läuft gerade“ mit Cover Flow), **Hi-Fi-Anlage** (Holz und VU-Meter),
 **Luna** (Windows XP) und **Bordsystem** (Navi-Bildschirm im Auto um 2010: goldene Menüleiste, gekippte CD-Hülle, rote Nadel;
 muss Klangstation warten, füllt sich ein Kreis in Achteln).
 

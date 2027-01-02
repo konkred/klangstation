@@ -32,6 +32,9 @@ was nicht im Code steht: Absprachen, Testgeräte, Arbeitsweise, Lehren aus der F
   Nacht bei dunklem System), `/tv` folgt der Einstellung `tv_theme` (Liste in `config.TV_THEMES`).
   „Bordsystem“ (`theme-bord.css`, `tv-bord.css`, 0.2.35, Navi-Bildschirm im Auto nach Mercedes COMAND; den Markennamen nicht verwenden):
   Menüleiste in der Oberfläche oben statt links, stehende Wellen statt Balken; auf `/tv` baut `tv.js` Quellenleiste, Skala und Zeigeruhr.
+  „Aqua“ zeigt auf `/tv` seit 0.2.41 Cover Flow (`flowPose`, `placeFlow`, `renderFlow`, `showIdleFlow` in `tv.js`): vorn das aktuelle Cover, daneben
+  `S.history`; im Ruhebildschirm alle 8 s ein Cover weiter. Kein bewegter Hintergrund; bei schwacher Grafik springen die Cover. CSS dort ohne `inset` und
+  ohne `gap` in Flexbox (ältere Fernseh-Browser).
   Warte-Dialog mit Kreis in Achteln (0.2.37, `updateWait`/`waitReason` in `app.js` und `tv.js`, `.pie`; `PIE` vor Texten) nur in diesem Theme; Schrift PT Sans unverändert in `web/fonts/` (OFL: geänderte Fassungen
   dürften nicht mehr so heißen, darum nicht verkleinern).
   `theme-dunkel.css` macht für Nacht, Winamp, Hi-Fi und Bordsystem die hellen Listen und Dialoge dunkel (über Variablen wie
@@ -411,6 +414,7 @@ Für Nutzer zusammengefasst in der README (Unterstützte Systeme: Übersicht und
 * **Theme „Bordsystem“** (0.2.35): läuft am Beetle; CPU-Last im Ruhebildschirm dort noch messen (es spielte Musik).
 * **Spotify-Abmeldung** (0.2.38): mit nachgestelltem librespot und im Browser geprüft, `--disable-credential-cache` stumm am Küchen-Pi. Mit dem Nutzer:
   „Konto abmelden“ und „nur Heimnetz“ am Gerät, Gegenprobe mit dem Handy über mobile Daten.
+* **Cover Flow** (0.2.41): CPU am Beetle messen; am LG-Fernseher und am Pi ansehen.
 * **Sparmodus auf `/tv`** (0.2.36): am Pi am Fernseher prüfen, dass er dort nicht anspringt (`data-sparsam` an `<html>`).
 * **Denon:** Freigabe nach 5 min Stille und Wiederverbinden danach (schaltet den Receiver ein, darum mit dem Nutzer).
 * **Bluetooth-Regler im iPhone folgt manchmal nicht** (Küchen-Pi, 02.01.2027): In einer Verbindung forderte das iPhone von Anfang an keine

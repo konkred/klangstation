@@ -95,6 +95,7 @@ function render() {
   scrollText($("#album"), n.album || "");
   $("#format").textContent = audioFormat(n);
   setArt(n.art || null, n.kind === "radio", (n.extra || "").split(" · ")[0]);
+  renderFlow(n);
   const nx = n.next, before = n.kind === "radio" && n.recent && n.recent[0];
   $("#next-up").hidden = !(nx && nx.title) && !before;
   if (before) {
@@ -119,6 +120,87 @@ function tick() {
   drawScale(n.duration ? Math.min(1, e / n.duration) : 0.5);
   $("#fill").style.width = n.duration ? Math.min(100, (e / n.duration) * 100) + "%" : n.kind === "radio" ? "100%" : "0";
 }
+
+/* Aqua: Cover Flow. Aktuelles Cover vorn in der Mitte, daneben schraeg gestellt die zuletzt gehoerten (S.history).
+   Bewegt sich nur beim Wechsel, nicht dauernd; bei schwacher Grafik springt es (tv-aqua.css). */
+const isAqua = () => document.documentElement.dataset.theme === "aqua";
+const FLOW_SIDE = 5;    // sichtbare Cover je Seite
+const FLOW_MS = 8000;   // Ruhebildschirm: so lange bleibt ein Cover vorn
+let flowNow = null;     // {key, title} des Titels in der Mitte
+const flowIdle = { items: [], pos: 0, dir: 1 };
+
+function flowPose(d) {
+  if (!d) return "translateX(0) perspective(300vh) rotateY(0deg) scale(1)";
+  const side = Math.sign(d);
+  return `translateX(${side * (46 + Math.abs(d) * 24)}%) perspective(110vh) rotateY(${-side * 62}deg) scale(.86)`;
+}
+function flowItems() {
+  const seen = new Set();
+  return ((S && S.history) || []).map((h) => ({ key: h.title + "|" + (h.sub || ""), art: h.art, title: h.title, sub: h.sub || "" }))
+    .filter((h) => !seen.has(h.key) && !seen.has(h.title + h.art) && seen.add(h.key) && seen.add(h.title + h.art));
+}
+// items mit Platz d (0 = Mitte, negativ = links); start: Platz, an dem ein neues Cover beginnt
+function placeFlow(box, items, start) {
+  const old = new Map([...box.children].map((el) => [el.dataset.key, el]));
+  for (const it of items) {
+    if (Math.abs(it.d) > FLOW_SIDE + 1) continue;
+    let el = old.get(it.key);
+    old.delete(it.key);
+    if (el && el.dataset.art !== it.art) { el.remove(); el = null; }
+    if (!el) {
+      el = document.createElement("div");
+      el.className = "flow-item" + (it.sub === "Webradio" ? " station" : "");
+      el.dataset.key = it.key;
+      el.dataset.art = it.art;
+      const img = new Image();
+      img.alt = "";
+      img.referrerPolicy = "no-referrer";
+      img.onerror = () => img.replaceWith(Object.assign(document.createElement("b"), { textContent: "♪" }));
+      img.src = it.art;
+      el.append(img);
+      el.style.transform = flowPose(start && it.key in start ? start[it.key] : it.d);
+      box.append(el);
+      el.offsetWidth;  // Startplatz uebernehmen, sonst gleitet es nicht
+    }
+    el.style.transform = flowPose(it.d);
+    el.style.zIndex = 20 - Math.abs(it.d);
+    el.style.opacity = Math.abs(it.d) > FLOW_SIDE ? 0 : 1;
+  }
+  old.forEach((el) => el.remove());
+}
+function renderFlow(n) {
+  if (!isAqua()) { if (flowNow) { flowNow = null; $("#flow").textContent = ""; } return; }
+  const radio = n.kind === "radio";
+  // gleicher Schluessel wie im Verlauf (core._remember)
+  const key = radio ? (n.extra || "").split(" · ")[0] + "|Webradio" : (n.album || n.title || "") + "|" + (n.artist || "");
+  const last = flowNow;
+  flowNow = { key, title: n.title };
+  const rest = flowItems().filter((h) => h.key !== key && !(h.art === n.art && h.title === (n.album || n.title)));
+  const left = Math.ceil(rest.length / 2);
+  // links die neuesten, rechts die aeltesten: ein neues Album schiebt alles um einen Platz nach links
+  rest.forEach((h, i) => { h.d = i < left ? -(i + 1) : rest.length - i; });
+  const moved = last && last.key !== key && (last.title !== n.title || radio);
+  placeFlow($("#flow"), rest, moved ? { [last.key]: 0 } : null);
+  if (moved && !isWeak()) {
+    for (const el of [$("#art"), $("#art-fallback")])
+      el.animate([{ transform: flowPose(1) }, { transform: flowPose(0) }], { duration: 700, easing: "cubic-bezier(.25,.7,.3,1)" });
+  }
+}
+function showIdleFlow() {
+  const f = flowIdle, it = f.items[f.pos], box = $("#idle-flow-box");
+  f.items.forEach((h, i) => { h.d = i - f.pos; });
+  placeFlow(box, f.items);
+  $("#flow-name").innerHTML = it ? `<b>${esc(it.title)}</b>${esc(it.sub)}` : "";
+  // Zu wenige Cover zum Blaettern: seitlich versetzen, damit nichts einbrennt
+  $("#idle-flow").style.transform = f.items.length < 3 ? `translateX(${Math.round(Math.random() * 30 - 15)}vw)` : "";
+}
+setInterval(() => {
+  const f = flowIdle, n = f.items.length;
+  if (!S || !isAqua() || $("#idle").hidden || !n) return;
+  if (f.pos + f.dir < 0 || f.pos + f.dir >= n) f.dir = -f.dir;
+  f.pos = Math.max(0, Math.min(n - 1, f.pos + f.dir));
+  showIdleFlow();
+}, FLOW_MS);
 
 /* Bordsystem: Quellenleiste oben, Skala mit roter Nadel unter dem Fortschritt, Zeigeruhr im Ruhezustand */
 const isBord = () => document.documentElement.dataset.theme === "bord";
@@ -308,10 +390,16 @@ function renderIdle() {
   if (na) al.textContent = `Wecker ${alarmDay(na)} ${na.time} · ${na.label}`;
   const hist = S.history || [];
   // Fenstergroesse gehoert zum Schluessel: beim Start des Kiosk-Browsers ist das Fenster kurz 0 x 0 gross
-  const key = hist.map((h) => h.art + h.title).join("|") + "@" + window.innerWidth + "x" + window.innerHeight;
+  const key = hist.map((h) => h.art + h.title).join("|") + "@" + window.innerWidth + "x" + window.innerHeight + isAqua();
   if (key === recentKey) return;
   $("#recent").hidden = !hist.length;
   if (!hist.length) { recentKey = key; return; }
+  if (isAqua()) {
+    Object.assign(flowIdle, { items: flowItems(), pos: 0, dir: 1 });
+    showIdleFlow();
+    recentKey = key;
+    return;
+  }
   // Genug Kopien, dass eine Haelfte breiter ist als der Bildschirm: dann laeuft das Band nahtlos durch.
   // Bei Hoehe 0 waere das unendlich (repeat wirft) - dann eine Kopie und beim naechsten Zustand neu bauen
   const itemPx = window.innerHeight * 0.20;
@@ -554,7 +642,6 @@ const WAVES = {
   classic: ["rgba(111,211,255,.35)", "rgba(80,120,255,.28)", "rgba(180,90,255,.22)"],
   aero: ["rgba(255,255,255,.35)", "rgba(150,235,255,.3)", "rgba(150,220,100,.28)"],
   nacht: ["rgba(127,152,176,.12)", "rgba(100,115,150,.1)", "rgba(120,105,150,.08)"],
-  aqua: ["rgba(255,255,255,.16)", "rgba(180,200,230,.14)", "rgba(150,170,200,.12)"],
   luna: ["rgba(255,255,255,.28)", "rgba(160,210,255,.24)", "rgba(150,220,110,.2)"],
 };
 /* Schwache Grafik (alter Chip ohne WebGL oder die Bilder kommen nicht nach): weniger Bilder je Sekunde, kein
@@ -588,8 +675,8 @@ let level = 0;
 let lastDraw = 0;
 let frames = 1;  // vergangene Zeit in Bildern zu 1/60 s: Traegheit von Zeigern und Spitzen bleibt gleich schnell
 function draw(t) {
-  // Bordsystem hat keinen bewegten Grund: nicht 60-mal je Sekunde neu zeichnen (alte Grafikchips)
-  if (isBord()) { bg.width = bg.width; setTimeout(() => requestAnimationFrame(draw), 1000); return; }
+  // Bordsystem und Aqua haben keinen bewegten Grund: nicht 60-mal je Sekunde neu zeichnen (alte Grafikchips)
+  if (isBord() || isAqua()) { bg.width = bg.width; setTimeout(() => requestAnimationFrame(draw), 1000); return; }
   if (isWeak()) setTimeout(() => requestAnimationFrame(draw), SPAR_MS);
   else { requestAnimationFrame(draw); checkPace(t - lastDraw, t); }
   frames = Math.min(30, Math.max(0, (t - lastDraw) * 0.06));
